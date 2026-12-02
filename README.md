@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
 
-**Give it a paper and the code that claims to implement it. It runs the release, compares what it measured with what the paper reports, and tells you whether the paper is defensible as a baseline — with every number traceable to a log line.**
+**给它一篇论文，再给它声称实现了这篇论文的代码。它会真的把代码跑起来，把实测数字和论文里的数字放在一起比，然后告诉你这篇论文能不能当基线——每一个数字都能追回到某一行日志。**
 
 ```bash
 paperrepro run paper.tex --repo https://github.com/author/release --recipe recipe.json
@@ -12,139 +12,131 @@ paperrepro run paper.tex --repo https://github.com/author/release --recipe recip
 
 ```
 status    REPRODUCED  all 1 compared claim(s) match within tolerance
+run       ok
 metrics   accuracy=0.9106
 claims    MATCH:1
 viability 4.3/5  use as a baseline
-audit     6 parameter(s) checked, 1 mismatch(es)
+time      0.6 min   disk 1.7 GB
+advice    use as a baseline
 ```
+
+当前版本 **0.10.0**，204 个测试，CI 全绿。
 
 ---
 
-## The chain this project exists to build
+## 这个项目要建的那条链
 
 ```
-paper claim  ->  code location  ->  command that ran  ->  log line
-             ->  measured value  ->  delta  ->  status  ->  recommendation
+论文结论  ->  代码位置  ->  实际执行的命令  ->  日志行
+          ->  实测值   ->  差值        ->  状态    ->  建议
 ```
 
-Every arrow is openable. A report that cannot be walked backwards is a press
-release, not an audit.
+每一环都可以打开核查。一份无法倒着走回去的报告，是新闻稿，不是审计。
 
-## Two halves
+## 两层能力
 
-**Static assessment** (`paperrepro assess`) reads a paper and a checkout without
-executing anything, and answers *is this even worth attempting*: claim ledger,
-17 deterministic risk rules, per-claim evidence levels (E1/E2/E3/X), verdict
-R0–R3. Seconds, zero dependencies, works on a laptop.
+**静态评估**（`paperrepro assess`）不执行任何代码，只读论文和仓库，回答"这件事值不值得动手"：抽取结论台账、17 条确定性风险规则、逐条结论的证据等级（E1/E2/E3/X）、R0–R3 判定。秒级完成，零第三方依赖，笔记本上就能跑。
 
-**Execution** (`paperrepro run`) answers *did it actually reproduce*: isolated
-environment, real commands, parsed metrics, comparison against the paper,
-five-state status, consistency audit, viability score. When the environment
-fails for a mundane reason - a pin whose wheel no longer exists, a directory the
-script expects - it makes one bounded, recorded repair attempt (patch kept, checkout restored) and reports both runs.
+**真实执行**（`paperrepro run`）回答"到底复现了没有"：隔离环境、真实命令、指标解析、与论文比对、五态结论、一致性审计、基线可行性评分。如果环境是因为很平常的原因挂的——比如某个版本的 wheel 已经不存在、脚本期望的目录不存在——它会做**一次有记录的有界修复**（保留补丁、还原 checkout），然后把两次运行都列出来。
 
-## Quickstart
+## 快速开始
 
 ```bash
 git clone https://github.com/liaooss/paperrepro-agent
 cd paperrepro-agent
-pip install -e .            # standard library only; no third-party runtime deps
+pip install -e .            # 只用标准库，没有第三方运行时依赖
 ```
 
 ```bash
-# static: should this be reproduced at all?
+# 静态评估：这篇论文值不值得尝试复现
 paperrepro assess examples/demo/paper.md --repo examples/demo/code --smoke
 
-# execution: a curated plan, real numbers
+# 真实执行：使用人工审过的 recipe，拿到真实数字
 paperrepro run https://ar5iv.labs.arxiv.org/html/1910.01108 \
   --repo https://github.com/huggingface/transformers \
   --recipe examples/cases/distilbert-sst2/recipe.json
 
-# execution: infer the plan, review it, then confirm
+# 真实执行：先推断计划，人工看一眼，再确认执行
 paperrepro run https://arxiv.org/abs/2010.01412 --repo https://github.com/google-research/sam --auto --plan-only
 paperrepro run https://arxiv.org/abs/2010.01412 --repo https://github.com/google-research/sam --auto --yes
 ```
 
-## Three surfaces, one engine
+## 三个入口，同一套引擎
 
-| Surface | Command | What it is for |
+| 入口 | 命令 | 用途 |
 |---|---|---|
-| CLI | `paperrepro assess` / `run` | the primary interface; scripts and CI |
-| MCP | `paperrepro mcp` | let another agent inspect evidence over stdio JSON-RPC |
-| Web | `paperrepro web --runs runs/` | read-only view over run directories, `127.0.0.1` only |
+| 命令行 | `paperrepro assess` / `run` | 主要接口，适合写脚本和接 CI |
+| MCP | `paperrepro mcp` | 让别的 AI Agent 通过 stdio JSON-RPC 查证据 |
+| 网页 | `paperrepro web --runs runs/` | 只读查看运行目录，默认只绑 `127.0.0.1` |
 
-The MCP server exposes four tools - `assess_paper`, `list_runs`, `get_run`,
-`get_report` - and deliberately **no execution tool**: starting a container build
-is a human decision with a recipe they can read, not something an agent should be
-able to trigger by accident.
+MCP 只暴露四个工具——`assess_paper`、`list_runs`、`get_run`、`get_report`——**刻意不提供任何执行工具**。启动一次容器构建，应该是人看着一份读得懂的 recipe 之后按下去的决定，而不是 Agent 顺手就能触发的动作。
 
 ```bash
-paperrepro mcp                 # JSON-RPC 2.0 over stdio
-paperrepro web --runs runs/    # http://127.0.0.1:8765/
+paperrepro mcp                 # 标准输入输出上的 JSON-RPC 2.0
+paperrepro web --runs runs/    # 打开 http://127.0.0.1:8765/
 ```
 
-## What a run produces
+## 一次运行会产出什么
 
-| File | Content |
+| 文件 | 内容 |
 |---|---|
-| `run_report.md` | status, claim comparison, consistency audit, command log, viability, limits |
-| `results.json` | the same as a stable schema (`paperrepro/run/v1`) |
-| `artifacts/*.log` | the raw output of every command, with exit code and duration |
-| `commands.jsonl` | one line per command, for diffing two runs |
+| `run_report.md` | 状态、结论比对、一致性审计、命令日志、可行性评分、局限说明 |
+| `results.json` | 同样内容的稳定结构（`paperrepro/run/v1`） |
+| `artifacts/*.log` | 每条命令的原始输出，含退出码和耗时 |
+| `commands.jsonl` | 一条命令一行，方便 diff 两次运行 |
 
-## Reproduction status
+## 复现状态
 
-| Status | Meaning |
+| 状态 | 含义 |
 |---|---|
-| **REPRODUCED** | every compared claim matches within tolerance |
-| **PARTIALLY_REPRODUCED** | some match, some do not |
-| **NOT_REPRODUCED** | nothing matches |
-| **BLOCKED** | a missing asset only the authors can supply (weights, gated data) |
-| **INSUFFICIENT_EVIDENCE** | the run produced no comparable measurement |
+| **REPRODUCED** | 所有参与比对的结论都在容差内吻合 |
+| **PARTIALLY_REPRODUCED** | 一部分吻合，一部分不吻合 |
+| **NOT_REPRODUCED** | 没有一条吻合 |
+| **BLOCKED** | 缺只有作者能提供的资源（权重、需要申请的数据） |
+| **INSUFFICIENT_EVIDENCE** | 这次运行没有产出可比的测量值 |
 
-Deliberately separate from the **viability** score (executability, fidelity,
-cost, comparability, openness → *use as a baseline* / *usable with conditions* /
-*do not use*). "We could not run it" is not "the numbers are wrong".
+这个状态**故意**和"基线可行性评分"分开（可执行性、数值一致性、成本、可比性、开放程度 → 可用作基线 / 有条件下可用 / 不建议使用）。"我们没跑起来"不等于"论文的数字是错的"。
 
-## Consistency audit
+## 一致性审计
 
-The report compares what the paper states with what the code configures, quoting
-both sides:
+报告会把论文写的和代码配的逐项对照，两边都引用出处：
 
-| Parameter | Paper says | Code says | Result |
+| 参数 | 论文写的 | 代码里的 | 结果 |
 |---|---|---|---|
 | batch_size | 64 | 32 | MISMATCH |
 | learning_rate | 1e-3 | 0.001 | MATCH |
 
-A mismatch is a question for the authors — a stale README, a different experiment
-in the same repository, or a real discrepancy.
+目前覆盖十类：学习率、batch size、epoch 数、weight decay、dropout、优化器、输入尺寸、F1 平均方式（macro/micro）、数据划分、逐通道归一化均值。
 
-## First case
+不一致不是指控，是提问——可能是 README 过期、可能是同一个仓库里另一个实验、也可能确实是差异。
 
-**DistilBERT / SST-2** — paper says 91.3 (Table 2), measured **91.06**,
-delta **-0.24 points**, status **REPRODUCED**, viability **4.3/5**.
+## 两个真实案例
 
-A second case fails honestly and says why: MIMIC-III benchmarks cannot be
-verified at all — credential-gated PhysioNet data, plus a 	ensorflow==1.15.0
-pin that has no wheel on a current interpreter. The static verdict is R1, the
-executed status is `INSUFFICIENT_EVIDENCE`, and the recommendation is *do not
-use as a baseline yet*. Failure is reported as a finding, not as a verdict on
-the paper: [`examples/cases/mimic3-benchmarks`](examples/cases/mimic3-benchmarks/README.md).
+**DistilBERT / SST-2**：论文报 91.3（Table 2），实测 **91.06**，差 **−0.24 点**，状态 **REPRODUCED**，可行性 **4.3/5**，建议"可用作基线"。
 
-Full report, including the three things that broke before the number appeared:
+同一份 recipe 在两种隔离方式下各跑一次：
+
+| 后端 | 隔离方式 | 耗时 | accuracy |
+|---|---|---|---|
+| `local` | venv | 0.6 分钟（热跑） | **0.9106** |
+| `docker` | 容器，3.26 GB 镜像 | 10.0 分钟（冷跑，含 3.3 分钟构建） | **0.9106** |
+
+三位小数完全一致。三个种子（1/2/3）的标准差是 0.0000——对一个确定性评测来说这是正确答案，也说明那 0.24 分的差距不是采样噪声。
+
+**MIMIC-III benchmarks**：一个诚实的失败。静态判定 **R1**（数据在 PhysioNet 上需要申请授权），执行判定 **INSUFFICIENT_EVIDENCE**（`tensorflow==1.15.0` 在当前解释器上没有 wheel）。建议是"暂不能评估"——工具不对自己没测过的论文下判断。它同时演示了有界修复：去掉那个失效的版本钉之后安装过了，但代码是 Keras 2.1.2 时代写的，import 仍然失败，报告如实写"没有帮助"，补丁保留、checkout 还原。
+
+完整报告（包括数字出现之前先坏掉的三件事）：
 [`examples/cases/distilbert-sst2`](examples/cases/distilbert-sst2/README.md) ·
-[`docs/REPRODUCTION_REPORT.md`](docs/REPRODUCTION_REPORT.md).
+[`examples/cases/mimic3-benchmarks`](examples/cases/mimic3-benchmarks/README.md) ·
+[`docs/REPRODUCTION_REPORT.md`](docs/REPRODUCTION_REPORT.md)。
 
-## Failure taxonomy
+## 失败分类
 
-A run that fails says *how*: `ENV_CONFLICT`, `MISSING_WEIGHTS`,
-`DATA_UNAVAILABLE`, `OOM`, `NETWORK`, `TIMEOUT`, `NO_METRIC_PARSED`,
-`COMMAND_FAILED`, `BACKEND_UNAVAILABLE`. Each maps to a different remedy, and
-the report quotes the log line that proves it.
+一次失败的运行会说清楚**是怎么失败的**：`ENV_CONFLICT`、`MISSING_WEIGHTS`、`DATA_UNAVAILABLE`、`OOM`、`NETWORK`、`TIMEOUT`、`NO_METRIC_PARSED`、`COMMAND_FAILED`、`BACKEND_UNAVAILABLE`。每一种对应不同的补救方式，报告里会引用证明它的那行日志。
 
-## Optional LLM enrichment
+## 可选的 LLM 增强
 
-Off unless configured. Any OpenAI-compatible endpoint:
+默认关闭，配置后才启用。任何 OpenAI 兼容接口都行：
 
 ```bash
 export PAPERREPRO_BASE_URL=https://api.deepseek.com/v1
@@ -152,44 +144,30 @@ export PAPERREPRO_API_KEY=...
 export PAPERREPRO_MODEL=deepseek-chat
 ```
 
-The model may rewrite the summary and propose a missing dataset label; a
-proposal is discarded unless it cites evidence it was shown. Facts come from the
-deterministic pipeline.
+模型只能做两件事：重写摘要，以及在缺数据集时提一个猜测——而且猜测必须引用它被展示过的证据，否则丢弃。事实永远来自确定性流水线。
 
-## Deliberate limits
+## 刻意保留的局限
 
-- **One machine, one seed.** A match is evidence, not proof.
-- **Protocol equality is not verified automatically.** Split and preprocessing
-  are checked by hand, and the comparability dimension says so.
-- **No novelty judgement.** Reproduction cannot answer whether a method is
-  interesting; pretending otherwise is how a tool like this loses credibility.
-- **Planning is conservative.** On a large library with no experiment-shaped
-  entry point, inference refuses and asks for a recipe.
+- **一台机器、一个种子**：吻合是证据，不是证明。
+- **协议一致性不会自动验证**：数据划分和预处理要人去看，"可比性"这一项会明写这一点。
+- **不判断创新性**：复现回答不了"这个方法有没有意思"，假装能回答正是这类工具失去可信度的方式。
+- **计划推断是保守的**：面对没有一个"像实验"的入口的大型库，它会拒绝并让你写 recipe。
 
-## Documentation
+## 文档
 
-| | |
+详细文档目前是英文，需要中文版可以告诉我，我逐篇翻译。
+
+| 文件 | 内容 |
 |---|---|
-| [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md) | goals, constraints, phase exit criteria |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | layers, module map, data flow |
-| [docs/RUBRIC.md](docs/RUBRIC.md) | normative evidence levels and verdicts |
-| [docs/DECISIONS.md](docs/DECISIONS.md) | choices that would be expensive to reverse |
-| [docs/DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md) | what changed, what broke |
-| [docs/TEST_REPORT.md](docs/TEST_REPORT.md) | 140 tests, coverage and gaps |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | phases and status |
-| [docs/REPRODUCTION_REPORT.md](docs/REPRODUCTION_REPORT.md) | the first executed case |
+| [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md) | 目标、约束、各阶段的验收标准 |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 分层、模块地图、数据流 |
+| [docs/RUBRIC.md](docs/RUBRIC.md) | 证据等级与判定标准的规范性定义 |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | 那些改起来很贵的技术决策 |
+| [docs/DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md) | 改了什么、坏了什么 |
+| [docs/TEST_REPORT.md](docs/TEST_REPORT.md) | 204 个测试的覆盖范围与缺口 |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | 阶段划分与当前进度 |
+| [docs/REPRODUCTION_REPORT.md](docs/REPRODUCTION_REPORT.md) | 第一个真实执行的案例 |
 
-## 中文简介
+## 许可
 
-**输入一篇论文和一份代码，输出「能不能复现」以及「值不值得当基线」，每个数字都能追到日志行。**
-
-- 静态层：论文抽取结论台账 → 代码扫描 → 17 条确定性规则 → R0–R3 判定，秒级完成、零依赖。
-- 执行层：recipe → 隔离环境 → 真实命令 → 指标解析 → 与原文比对 → 五态结论（REPRODUCED / PARTIALLY / NOT / BLOCKED / INSUFFICIENT）+ 五维基线可行性。
-- 一致性审计：论文写的超参 vs 代码里的配置，两边都引用出处。
-- 首个真实案例：DistilBERT / SST-2，论文 91.3，实测 91.06，差 −0.24 点，判定 REPRODUCED。
-
-明确不做：不判断论文创新性，不做「一键跑一切」，推断出的计划必须人工确认后再执行。
-
-## Licence
-
-MIT. See [LICENSE](LICENSE).
+MIT，见 [LICENSE](LICENSE)。
