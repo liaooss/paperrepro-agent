@@ -13,7 +13,7 @@ import math
 import re
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -104,6 +104,10 @@ class ExperimentProfile:
     data_hints: dict[str, str] = field(default_factory=dict)
     confidence: float = 0.0
     notes: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serializable form for ``results.json`` (all fields are primitives)."""
+        return asdict(self)
 
 
 def _compact(text: str) -> str:

@@ -448,5 +448,28 @@ class TestExecutionEvidence(unittest.TestCase):
         )
 
 
+class TestExperimentProfileSerializable(unittest.TestCase):
+    def test_profile_to_dict_is_json_serializable(self):
+        # results.json is written with json.dumps; every identified domain
+        # profile must survive that path (a run with --domain <name> used to
+        # crash here because the dataclass object was embedded as-is).
+        profile = ExperimentProfile(
+            domain="graph_learning",
+            task_type="node_classification",
+            metrics=["accuracy"],
+            datasets=["Cora"],
+            training_hints={"epochs": "200"},
+            data_hints={"split": "planetoid"},
+            confidence=0.8,
+            notes=["a note"],
+        )
+        payload = json.dumps({"domain_profile": profile.to_dict()})
+        restored = json.loads(payload)["domain_profile"]
+        self.assertEqual(restored["domain"], "graph_learning")
+        self.assertEqual(restored["metrics"], ["accuracy"])
+        self.assertEqual(restored["training_hints"], {"epochs": "200"})
+        self.assertEqual(restored["notes"], ["a note"])
+
+
 if __name__ == "__main__":  # pragma: no cover
     unittest.main()

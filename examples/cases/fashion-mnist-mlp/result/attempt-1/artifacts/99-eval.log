@@ -1,0 +1,7 @@
+$ "E:\Projects\new-project\.scratch\realcases\fm\.paperrepro-venv\Scripts\python.exe" .paperrepro-harness/eval_mlp.py --data data/fashion --seed 42
+exit=0 duration=49.2s timed_out=False
+
+data: train=60000 test=10000 seed=42
+fit: n_iter=115 loss=0.027284
+accuracy: 0.8793
+

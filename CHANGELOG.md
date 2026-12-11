@@ -4,6 +4,36 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.0] - 2026-12-11
+
+Three new real reproduction cases (CV, time series, graph learning) and a
+deterministic benchmark that scores machine verdicts against human labels.
+
+### Added
+
+- Three executed cases, each with a fixed-commit checkout, real data, an
+  original execution log and a committed report: `fashion-mnist-mlp`
+  (arXiv:1708.07747, measured 0.8793 vs 0.871), `dlinear-etth1`
+  (arXiv:2205.13504, MSE 0.384 vs 0.375 at L=336/T=96), and `gcn-cora`
+  (arXiv:1609.02907, accuracy 82.9 vs 81.5). All three are `REPRODUCED`.
+- `benchmark/`: a deterministic scorer that reads committed `results.json`
+  artifacts and compares machine verdicts with explicit human labels. Reports
+  verdict accuracy, per-class precision/recall, a confusion matrix and
+  reference-recommendation agreement. CLI: `paperrepro benchmark --manifest
+  FILE [--out DIR]`. Manifest and five-case report are in `docs/benchmark/`.
+
+### Fixed
+
+- `LocalBackend.prepare()`: tolerate a non-zero `python -m venv` exit when the
+  interpreter and pip are usable (sandboxed Windows hosts can fail ensurepip's
+  temp-directory cleanup after pip is installed). A genuinely broken venv still
+  raises `BackendError`.
+- `ExperimentProfile.to_dict()`: domain profiles produced by `--domain
+  <name>` are now JSON-serializable, so a run with a domain adapter no longer
+  crashes while writing `results.json`.
+- `.gitignore`: commit raw execution logs under `examples/cases/**/result/` —
+  these logs are evidence and must be reviewable, not ignored.
+
 ## [0.12.0] - 2026-12-11
 
 The four remaining V2/V3 gaps become runnable features: role-based agents,

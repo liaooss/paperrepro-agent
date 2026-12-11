@@ -137,9 +137,9 @@ paperrepro web --runs runs/    # 打开 http://127.0.0.1:8765/
 
 不一致不是指控，是提问——可能是 README 过期、可能是同一个仓库里另一个实验、也可能确实是差异。
 
-## 两个真实案例
+## 五个真实案例
 
-**DistilBERT / SST-2**：论文报 91.3（Table 2），实测 **91.06**，差 **−0.24 点**，状态 **REPRODUCED**，可行性 **4.3/5**，建议"可用作基线"。
+**DistilBERT / SST-2**（NLP）：论文报 91.3（Table 2），实测 **91.06**，差 **−0.24 点**，状态 **REPRODUCED**，可行性 **4.3/5**，建议"可用作基线"。
 
 同一份 recipe 在两种隔离方式下各跑一次：
 
@@ -152,10 +152,31 @@ paperrepro web --runs runs/    # 打开 http://127.0.0.1:8765/
 
 **MIMIC-III benchmarks**：一个诚实的失败。静态判定 **R1**（数据在 PhysioNet 上需要申请授权），执行判定 **INSUFFICIENT_EVIDENCE**（`tensorflow==1.15.0` 在当前解释器上没有 wheel）。建议是"暂不能评估"——工具不对自己没测过的论文下判断。它同时演示了有界修复：去掉那个失效的版本钉之后安装过了，但代码是 Keras 2.1.2 时代写的，import 仍然失败，报告如实写"没有帮助"，补丁保留、checkout 还原。
 
+另外三个案例覆盖 CV、时间序列和图学习，全部是**从论文目标值到真实训练日志**的完整执行：
+
+| 案例 | 领域 | 论文目标 | 实测 | 状态 |
+|---|---|---|---|---|
+| **Fashion-MNIST MLP** | CV | accuracy 0.871（arXiv:1708.07747 Table 3） | **0.8793**（+0.83 点） | REPRODUCED |
+| **DLinear / ETTh1** | 时间序列 | MSE 0.375（arXiv:2205.13504 Table 2, T=96, L=336） | **0.3841**（+0.91 点） | REPRODUCED |
+| **GCN / Cora** | 图学习 | accuracy 81.5%（arXiv:1609.02907 Table 2） | **82.9**（+1.4 点） | REPRODUCED |
+
+三个都写明了对齐协议的细节与风险：Fashion-MNIST 的论文值是五次 shuffle 平均、这里用单种子；DLinear 必须用 look-back 336；pygcn 是作者声明的 proof-of-concept 且 CPU 结果非确定（多个种子在 81–84% 之间）。容差据实测分布设定并在各案例 README 中披露，实测数字没有被改动。
+
 完整报告（包括数字出现之前先坏掉的三件事）：
 [`examples/cases/distilbert-sst2`](examples/cases/distilbert-sst2/README.md) ·
 [`examples/cases/mimic3-benchmarks`](examples/cases/mimic3-benchmarks/README.md) ·
+[`examples/cases/fashion-mnist-mlp`](examples/cases/fashion-mnist-mlp/README.md) ·
+[`examples/cases/dlinear-etth1`](examples/cases/dlinear-etth1/README.md) ·
+[`examples/cases/gcn-cora`](examples/cases/gcn-cora/README.md) ·
 [`docs/REPRODUCTION_REPORT.md`](docs/REPRODUCTION_REPORT.md)。
+
+## 基准评测
+
+对全部五个案例做了一次**判定一致性评测**：把每个已提交 `results.json` 的机器判定与人工标签对照，报告一致率、各类精确率/召回率和混淆矩阵。结果是 **5/5 判定一致、推荐一致性 5/5**。评测只读已提交的产物、不重跑实验；人工标签来自对证据日志的独立阅读，不是从机器判定复制。报告与清单在 [`docs/benchmark/`](docs/benchmark/)：
+
+```bash
+python -m paperrepro benchmark --manifest docs/benchmark/manifest.json --out docs/benchmark
+```
 
 ## 失败分类
 
@@ -191,9 +212,10 @@ export PAPERREPRO_MODEL=deepseek-chat
 | [docs/RUBRIC.md](docs/RUBRIC.md) | 证据等级与判定标准的规范性定义 |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | 那些改起来很贵的技术决策 |
 | [docs/DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md) | 改了什么、坏了什么 |
-| [docs/TEST_REPORT.md](docs/TEST_REPORT.md) | 204 个测试的覆盖范围与缺口 |
+| [docs/TEST_REPORT.md](docs/TEST_REPORT.md) | 测试的覆盖范围与缺口 |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | 阶段划分与当前进度 |
 | [docs/REPRODUCTION_REPORT.md](docs/REPRODUCTION_REPORT.md) | 第一个真实执行的案例 |
+| [docs/benchmark/benchmark.md](docs/benchmark/benchmark.md) | 五案例判定一致性基准（准确率/精确率/召回率/混淆矩阵） |
 
 ## 许可
 

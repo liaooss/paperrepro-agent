@@ -1,0 +1,1 @@
+{"cmd": "\"E:\\Projects\\new-project\\.scratch\\realcases\\fm\\.paperrepro-venv\\Scripts\\python.exe\" .paperrepro-harness/eval_mlp.py --data data/fashion --seed 42", "exit_code": 0, "duration_s": 49.18, "timed_out": false, "log_path": "E:\\Projects\\new-project\\examples\\cases\\fashion-mnist-mlp\\result\\attempt-1\\artifacts\\99-eval.log"}

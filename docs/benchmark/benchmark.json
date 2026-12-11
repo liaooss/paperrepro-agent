@@ -1,0 +1,119 @@
+{
+  "schema": "paperrepro/benchmark/v1",
+  "cases": 5,
+  "accuracy": 1.0,
+  "precision": {
+    "BLOCKED": 0.0,
+    "INSUFFICIENT_EVIDENCE": 1.0,
+    "NOT_REPRODUCED": 0.0,
+    "PARTIALLY_REPRODUCED": 0.0,
+    "REPRODUCED": 1.0
+  },
+  "recall": {
+    "BLOCKED": 0.0,
+    "INSUFFICIENT_EVIDENCE": 1.0,
+    "NOT_REPRODUCED": 0.0,
+    "PARTIALLY_REPRODUCED": 0.0,
+    "REPRODUCED": 1.0
+  },
+  "confusion": {
+    "BLOCKED": {
+      "BLOCKED": 0,
+      "INSUFFICIENT_EVIDENCE": 0,
+      "NOT_REPRODUCED": 0,
+      "PARTIALLY_REPRODUCED": 0,
+      "REPRODUCED": 0
+    },
+    "INSUFFICIENT_EVIDENCE": {
+      "BLOCKED": 0,
+      "INSUFFICIENT_EVIDENCE": 1,
+      "NOT_REPRODUCED": 0,
+      "PARTIALLY_REPRODUCED": 0,
+      "REPRODUCED": 0
+    },
+    "NOT_REPRODUCED": {
+      "BLOCKED": 0,
+      "INSUFFICIENT_EVIDENCE": 0,
+      "NOT_REPRODUCED": 0,
+      "PARTIALLY_REPRODUCED": 0,
+      "REPRODUCED": 0
+    },
+    "PARTIALLY_REPRODUCED": {
+      "BLOCKED": 0,
+      "INSUFFICIENT_EVIDENCE": 0,
+      "NOT_REPRODUCED": 0,
+      "PARTIALLY_REPRODUCED": 0,
+      "REPRODUCED": 0
+    },
+    "REPRODUCED": {
+      "BLOCKED": 0,
+      "INSUFFICIENT_EVIDENCE": 0,
+      "NOT_REPRODUCED": 0,
+      "PARTIALLY_REPRODUCED": 0,
+      "REPRODUCED": 4
+    }
+  },
+  "reference_accuracy": 1.0,
+  "rows": [
+    {
+      "name": "distilbert-sst2",
+      "domain": "nlp",
+      "expected": "REPRODUCED",
+      "predicted": "REPRODUCED",
+      "match": true,
+      "expected_reference": "HIGHLY_RECOMMENDED",
+      "predicted_reference": "HIGHLY_RECOMMENDED",
+      "reference_match": true,
+      "result_path": "E:\\Projects\\new-project\\examples\\cases\\distilbert-sst2\\result\\results.json",
+      "note": "Released checkpoint evaluated on SST-2 dev: measured 91.06 vs paper 91.3, within tolerance. Clean, low-cost, evidence-linked run."
+    },
+    {
+      "name": "mimic3-benchmarks",
+      "domain": "clinical",
+      "expected": "INSUFFICIENT_EVIDENCE",
+      "predicted": "INSUFFICIENT_EVIDENCE",
+      "match": true,
+      "expected_reference": "CAUTIOUS",
+      "predicted_reference": "CAUTIOUS",
+      "reference_match": true,
+      "result_path": "E:\\Projects\\new-project\\examples\\cases\\mimic3-benchmarks\\result\\results.json",
+      "note": "Run stops at ENV_CONFLICT (tensorflow==1.15.0 unavailable) and MIMIC-III data is gated; no measured value exists to compare, so a reproduction verdict is not supportable."
+    },
+    {
+      "name": "gcn-cora",
+      "domain": "graph_learning",
+      "expected": "REPRODUCED",
+      "predicted": "REPRODUCED",
+      "match": true,
+      "expected_reference": "CAUTIOUS",
+      "predicted_reference": "CAUTIOUS",
+      "reference_match": true,
+      "result_path": "E:\\Projects\\new-project\\examples\\cases\\gcn-cora\\result\\results.json",
+      "note": "Real training run of tkipf/pygcn: measured 82.9 vs paper 81.5 (Cora, Table 2), within declared tolerance. Caution is warranted: the release is a proof-of-concept and CPU results are nondeterministic (81-84% across seeds)."
+    },
+    {
+      "name": "dlinear-etth1",
+      "domain": "time_series",
+      "expected": "REPRODUCED",
+      "predicted": "REPRODUCED",
+      "match": true,
+      "expected_reference": "CAUTIOUS",
+      "predicted_reference": "CAUTIOUS",
+      "reference_match": true,
+      "result_path": "E:\\Projects\\new-project\\examples\\cases\\dlinear-etth1\\result\\results.json",
+      "note": "Real DLinear training on ETTh1: measured MSE 0.384 vs paper 0.375 (T=96, L=336), within tolerance. Caution because split/preprocessing/metric protocol must be checked by hand and CPU training has mild variance."
+    },
+    {
+      "name": "fashion-mnist-mlp",
+      "domain": "computer_vision",
+      "expected": "REPRODUCED",
+      "predicted": "REPRODUCED",
+      "match": true,
+      "expected_reference": "CAUTIOUS",
+      "predicted_reference": "CAUTIOUS",
+      "reference_match": true,
+      "result_path": "E:\\Projects\\new-project\\examples\\cases\\fashion-mnist-mlp\\result\\results.json",
+      "note": "Real MLP training mirroring the release's benchmark runner: measured accuracy 0.8793 vs paper 0.871 (5-shuffle mean), within tolerance. Caution because a single seed is compared against a five-shuffle average."
+    }
+  ]
+}

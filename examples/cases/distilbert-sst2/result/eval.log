@@ -1,0 +1,11 @@
+$ "E:\Projects\new-project\.scratch\case-a\out3\repo\.paperrepro-venv\Scripts\python.exe" .paperrepro-harness/eval_sst2.py --data data --model distilbert-base-uncased-finetuned-sst-2-english
+exit=0 duration=21.1s timed_out=False
+
+device: cpu | model: distilbert-base-uncased-finetuned-sst-2-english | examples: 872
+correct: 794/872
+accuracy: 0.9106
+
+[stderr]
+
+Loading weights:   0%|          | 0/104 [00:00<?, ?it/s]
+Loading weights: 100%|██████████| 104/104 [00:00<00:00, 1452.62it/s]

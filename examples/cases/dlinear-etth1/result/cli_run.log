@@ -1,0 +1,12 @@
+status    REPRODUCED  all 1 compared claim(s) match within tolerance
+run       ok
+metrics   mse=0.3841
+claims    MATCH:1
+viability 4.3/5  use as a baseline
+time      0.2 min   disk 1.1 GB
+audit     4 parameter(s) checked, 0 mismatch(es)
+advice    use as a baseline
+
+wrote examples\cases\dlinear-etth1\result\run_report.md
+wrote examples\cases\dlinear-etth1\result\results.json
+artifacts in E:\Projects\new-project\examples\cases\dlinear-etth1\result\attempt-1\artifacts

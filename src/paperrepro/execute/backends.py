@@ -182,7 +182,26 @@ class LocalBackend(Backend):
             )
             self._record(result, "00-create-venv")
             if not result.ok:
-                raise BackendError(f"could not create a virtualenv: {result.tail(400)}")
+                # Some sandboxed hosts make ensurepip's temp-directory cleanup
+                # fail with WinError 5 after pip is already installed in the
+                # venv. A venv whose interpreter can still run pip is usable;
+                # only treat the creation as fatal when it is genuinely broken.
+                probe_python = self._venv_python(venv_dir)
+                pip_ok = False
+                if Path(probe_python).exists():
+                    pip_probe = self._spawn(
+                        f'"{probe_python}" -m pip --version', self.workdir, 60, None
+                    )
+                    pip_ok = pip_probe.ok
+                if not pip_ok:
+                    raise BackendError(f"could not create a virtualenv: {result.tail(400)}")
+                note = (
+                    "[paperrepro] `python -m venv` exited non-zero but the venv "
+                    "interpreter and pip are usable; continuing.\n"
+                )
+                log = self.artifacts / "00-create-venv.log"
+                if log.exists():
+                    log.write_text(note + log.read_text(encoding="utf-8"), encoding="utf-8")
         self._python = self._venv_python(venv_dir)
         if not Path(self._python).exists():
             raise BackendError(f"virtualenv has no interpreter at {self._python}")

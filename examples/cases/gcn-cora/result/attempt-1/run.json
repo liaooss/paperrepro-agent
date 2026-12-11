@@ -1,0 +1,30 @@
+{
+  "recipe": "gcn-cora",
+  "backend": "local",
+  "status": "ok",
+  "failure": "",
+  "failure_detail": "",
+  "metrics": {
+    "accuracy": 0.829
+  },
+  "duration_s": 8.8,
+  "disk_gb": 0.88,
+  "artifacts": "E:\\Projects\\new-project\\examples\\cases\\gcn-cora\\result\\attempt-1\\artifacts",
+  "workdir": "E:\\Projects\\new-project\\.scratch\\realcases\\pygcn",
+  "commands": [
+    {
+      "cmd": "\"E:\\Projects\\new-project\\.scratch\\realcases\\pygcn\\.paperrepro-venv\\Scripts\\python.exe\" setup.py install",
+      "exit_code": 0,
+      "duration_s": 0.96,
+      "timed_out": false,
+      "log_path": "E:\\Projects\\new-project\\examples\\cases\\gcn-cora\\result\\attempt-1\\artifacts\\01-install.log"
+    },
+    {
+      "cmd": "cd pygcn && \"E:\\Projects\\new-project\\.scratch\\realcases\\pygcn\\.paperrepro-venv\\Scripts\\python.exe\" train.py --no-cuda --seed 0",
+      "exit_code": 0,
+      "duration_s": 7.86,
+      "timed_out": false,
+      "log_path": "E:\\Projects\\new-project\\examples\\cases\\gcn-cora\\result\\attempt-1\\artifacts\\99-eval.log"
+    }
+  ]
+}

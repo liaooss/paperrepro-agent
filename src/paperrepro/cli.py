@@ -52,6 +52,10 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("rules", help="list the deterministic risk rules")
     sub.add_parser("version", help="print the version")
 
+    bcp = sub.add_parser("benchmark", help="score committed verdicts against human labels")
+    bcp.add_argument("--manifest", required=True, help="benchmark manifest JSON")
+    bcp.add_argument("--out", default="", help="write report.json/report.md into this directory")
+
     adp = sub.add_parser("adapters", help="list available domain adapters")
     adp.add_argument("--json", action="store_true", help="print adapter names as JSON")
 
@@ -291,6 +295,29 @@ def cmd_web(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_benchmark(args: argparse.Namespace) -> int:
+    from .benchmark import evaluate_benchmark, render_benchmark_markdown
+
+    try:
+        report = evaluate_benchmark(args.manifest)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    markdown = render_benchmark_markdown(report)
+    if args.out:
+        out = Path(args.out)
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "benchmark.json").write_text(
+            json.dumps(report.to_dict(), indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
+        (out / "benchmark.md").write_text(markdown, encoding="utf-8")
+        print(f"wrote {out / 'benchmark.json'}")
+        print(f"wrote {out / 'benchmark.md'}")
+    else:
+        print(markdown)
+    return 0
+
+
 def cmd_adapters(args: argparse.Namespace) -> int:
     from .adapters import list_adapters
 
@@ -492,6 +519,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_batch(args)
     if args.command == "queue":
         return cmd_queue(args)
+    if args.command == "benchmark":
+        return cmd_benchmark(args)
     if args.command == "adapters":
         return cmd_adapters(args)
     if args.command == "tasks":

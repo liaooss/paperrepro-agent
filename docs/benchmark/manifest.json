@@ -1,0 +1,46 @@
+{
+  "schema": "paperrepro/benchmark-manifest/v1",
+  "note": "Human labels were assigned by an independent reading of each committed results.json and its raw evidence log, not copied from the machine verdict. 'result' paths are relative to this manifest. Benchmark reads committed artifacts only; it never re-runs experiments.",
+  "cases": [
+    {
+      "name": "distilbert-sst2",
+      "domain": "nlp",
+      "result": "../../examples/cases/distilbert-sst2/result/results.json",
+      "expected": "REPRODUCED",
+      "expected_reference": "HIGHLY_RECOMMENDED",
+      "note": "Released checkpoint evaluated on SST-2 dev: measured 91.06 vs paper 91.3, within tolerance. Clean, low-cost, evidence-linked run."
+    },
+    {
+      "name": "mimic3-benchmarks",
+      "domain": "clinical",
+      "result": "../../examples/cases/mimic3-benchmarks/result/results.json",
+      "expected": "INSUFFICIENT_EVIDENCE",
+      "expected_reference": "CAUTIOUS",
+      "note": "Run stops at ENV_CONFLICT (tensorflow==1.15.0 unavailable) and MIMIC-III data is gated; no measured value exists to compare, so a reproduction verdict is not supportable."
+    },
+    {
+      "name": "gcn-cora",
+      "domain": "graph_learning",
+      "result": "../../examples/cases/gcn-cora/result/results.json",
+      "expected": "REPRODUCED",
+      "expected_reference": "CAUTIOUS",
+      "note": "Real training run of tkipf/pygcn: measured 82.9 vs paper 81.5 (Cora, Table 2), within declared tolerance. Caution is warranted: the release is a proof-of-concept and CPU results are nondeterministic (81-84% across seeds)."
+    },
+    {
+      "name": "dlinear-etth1",
+      "domain": "time_series",
+      "result": "../../examples/cases/dlinear-etth1/result/results.json",
+      "expected": "REPRODUCED",
+      "expected_reference": "CAUTIOUS",
+      "note": "Real DLinear training on ETTh1: measured MSE 0.384 vs paper 0.375 (T=96, L=336), within tolerance. Caution because split/preprocessing/metric protocol must be checked by hand and CPU training has mild variance."
+    },
+    {
+      "name": "fashion-mnist-mlp",
+      "domain": "computer_vision",
+      "result": "../../examples/cases/fashion-mnist-mlp/result/results.json",
+      "expected": "REPRODUCED",
+      "expected_reference": "CAUTIOUS",
+      "note": "Real MLP training mirroring the release's benchmark runner: measured accuracy 0.8793 vs paper 0.871 (5-shuffle mean), within tolerance. Caution because a single seed is compared against a five-shuffle average."
+    }
+  ]
+}

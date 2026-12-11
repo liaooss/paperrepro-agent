@@ -68,6 +68,55 @@ class TestSelection(unittest.TestCase):
         self.assertFalse(_is_registry_failure("ERROR: could not find setup.py"))
 
 
+class TestLocalVenvEnsurepipQuirk(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.work = Path(self.tmp.name)
+        self.artifacts = self.work / "artifacts"
+
+    def _backend(self):
+        return LocalBackend(self.work, _recipe(), self.artifacts)
+
+    def _failed_result(self):
+        return mock.Mock(ok=False, tail=lambda _n=0: "ensurepip WinError 5")
+
+    def test_nonzero_venv_with_usable_pip_is_accepted(self):
+        backend = self._backend()
+        venv_dir = self.work / ".paperrepro-venv"
+        interpreter = Path(backend._venv_python(venv_dir))
+
+        def fake_spawn(cmd, cwd, timeout_s, env):
+            if "-m pip --version" in cmd:
+                return mock.Mock(ok=True)
+            # Simulate the venv command leaving a usable interpreter behind.
+            interpreter.parent.mkdir(parents=True, exist_ok=True)
+            interpreter.touch()
+            return self._failed_result()
+
+        with mock.patch.object(backend, "_spawn", side_effect=fake_spawn), mock.patch.object(
+            backend, "_record"
+        ):
+            backend.prepare()
+        self.assertTrue(backend.prepared)
+        self.assertEqual(backend.python_exe(), str(interpreter))
+
+    def test_nonzero_venv_without_pip_still_fails(self):
+        backend = self._backend()
+
+        def fake_spawn(cmd, cwd, timeout_s, env):
+            if "-m pip --version" in cmd:
+                return mock.Mock(ok=False)
+            return self._failed_result()
+
+        with mock.patch.object(backend, "_spawn", side_effect=fake_spawn), mock.patch.object(
+            backend, "_record"
+        ):
+            with self.assertRaises(BackendError) as ctx:
+                backend.prepare()
+        self.assertIn("could not create a virtualenv", str(ctx.exception))
+
+
 class TestRunnerReportsBackendFailure(unittest.TestCase):
     def test_docker_unavailable_becomes_a_clean_status(self):
         # CI runners ship a docker CLI, so the absence has to be simulated.

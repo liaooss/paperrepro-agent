@@ -1,0 +1,10 @@
+$ "E:\Projects\new-project\.scratch\mimic3\.paperrepro-venv\Scripts\python.exe" -m pip install -r requirements.txt
+exit=1 duration=2.8s timed_out=False
+
+Collecting Keras==2.1.2 (from -r requirements.txt (line 1))
+  Downloading Keras-2.1.2-py2.py3-none-any.whl.metadata (1.4 kB)
+
+[stderr]
+WARNING: There was an error checking the latest version of pip.
+ERROR: Could not find a version that satisfies the requirement tensorflow==1.15.0 (from versions: 2.22.0rc0, 2.22.0rc1)
+ERROR: No matching distribution found for tensorflow==1.15.0

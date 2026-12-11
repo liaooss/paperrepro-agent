@@ -1,0 +1,152 @@
+$ "E:\Projects\new-project\.scratch\realcases\pygcn\.paperrepro-venv\Scripts\python.exe" setup.py install
+exit=0 duration=1.0s timed_out=False
+
+running install
+running bdist_egg
+running egg_info
+writing pygcn.egg-info\PKG-INFO
+writing dependency_links to pygcn.egg-info\dependency_links.txt
+writing requirements to pygcn.egg-info\requires.txt
+writing top-level names to pygcn.egg-info\top_level.txt
+reading manifest file 'pygcn.egg-info\SOURCES.txt'
+writing manifest file 'pygcn.egg-info\SOURCES.txt'
+installing library code to build\bdist.win-amd64\egg
+running install_lib
+running build_py
+copying pygcn\layers.py -> build\lib\pygcn
+copying pygcn\models.py -> build\lib\pygcn
+copying pygcn\train.py -> build\lib\pygcn
+copying pygcn\utils.py -> build\lib\pygcn
+copying pygcn\__init__.py -> build\lib\pygcn
+copying pygcn.egg-info\PKG-INFO -> build\bdist.win-amd64\egg\EGG-INFO
+copying pygcn.egg-info\SOURCES.txt -> build\bdist.win-amd64\egg\EGG-INFO
+copying pygcn.egg-info\dependency_links.txt -> build\bdist.win-amd64\egg\EGG-INFO
+copying pygcn.egg-info\requires.txt -> build\bdist.win-amd64\egg\EGG-INFO
+copying pygcn.egg-info\top_level.txt -> build\bdist.win-amd64\egg\EGG-INFO
+creating 'dist\pygcn-0.1-py3.14.egg' and adding 'build\bdist.win-amd64\egg' to it
+removing 'build\bdist.win-amd64\egg' (and everything under it)
+Processing pygcn-0.1-py3.14.egg
+Removing e:\projects\new-project\.scratch\realcases\pygcn\.paperrepro-venv\lib\site-packages\pygcn-0.1-py3.14.egg
+Copying pygcn-0.1-py3.14.egg to e:\projects\new-project\.scratch\realcases\pygcn\.paperrepro-venv\lib\site-packages
+Adding pygcn 0.1 to easy-install.pth file
+
+Installed e:\projects\new-project\.scratch\realcases\pygcn\.paperrepro-venv\lib\site-packages\pygcn-0.1-py3.14.egg
+Processing dependencies for pygcn==0.1
+Searching for scipy==1.18.1
+Best match: scipy 1.18.1
+Adding scipy 1.18.1 to easy-install.pth file
+
+Using e:\projects\new-project\.scratch\realcases\pygcn\.paperrepro-venv\lib\site-packages
+Searching for torch==2.15.0+cpu
+Best match: torch 2.15.0+cpu
+Adding torch 2.15.0+cpu to easy-install.pth file
+Installing torchrun-script.py script to E:\Projects\new-project\.scratch\realcases\pygcn\.paperrepro-venv\Scripts
+Installing torchrun.exe script to E:\Projects\new-project\.scratch\realcases\pygcn\.paperrepro-venv\Scripts
+Installing torchfrtrace-script.py script to E:\Projects\new-project\.scratch\realcases\pygcn\.paperrepro-venv\Scripts
+Installing torchfrtrace.exe script to E:\Projects\new-project\.scratch\realcases\pygcn\.paperrepro-venv\Scripts
+
+Using e:\projects\new-project\.scratch\realcases\pygcn\.paperrepro-venv\lib\site-packages
+Searching for numpy==2.5.5
+Best match: numpy 2.5.5
+Adding numpy 2.5.5 to easy-install.pth file
+Installing f2py-script.py script to E:\Projects\new-project\.scratch\realcases\pygcn\.paperrepro-venv\Scripts
+Installing f2py.exe script to E:\Projects\new-project\.scratch\realcases\pygcn\.paperrepro-venv\Scripts
+Installing numpy-config-script.py script to E:\Projects\new-project\.scratch\realcases\pygcn\.paperrepro-venv\Scripts
+Installing numpy-config.exe script to E:\Projects\new-project\.scratch\realcases\pygcn\.paperrepro-venv\Scripts
+
+Using e:\projects\new-project\.scratch\realcases\pygcn\.paperrepro-venv\lib\site-packages
+Searching for fsspec==2026.9.0
+Best match: fsspec 2026.9.0
+Adding fsspec 2026.9.0 to easy-install.pth file
+
+Using e:\projects\new-project\.scratch\realcases\pygcn\.paperrepro-venv\lib\site-packages
+Searching for jinja2==3.1.6
+Best match: jinja2 3.1.6
+Adding jinja2 3.1.6 to easy-install.pth file
+
+Using e:\projects\new-project\.scratch\realcases\pygcn\.paperrepro-venv\lib\site-packages
+Searching for networkx==3.7
+Best match: networkx 3.7
+Adding networkx 3.7 to easy-install.pth file
+
+Using e:\projects\new-project\.scratch\realcases\pygcn\.paperrepro-venv\lib\site-packages
+Searching for sympy==1.14.0
+Best match: sympy 1.14.0
+Adding sympy 1.14.0 to easy-install.pth file
+Installing isympy-script.py script to E:\Projects\new-project\.scratch\realcases\pygcn\.paperrepro-venv\Scripts
+Installing isympy.exe script to E:\Projects\new-project\.scratch\realcases\pygcn\.paperrepro-venv\Scripts
+
+Using e:\projects\new-project\.scratch\realcases\pygcn\.paperrepro-venv\lib\site-packages
+Searching for setuptools==78.1.0
+Best match: setuptools 78.1.0
+Adding setuptools 78.1.0 to easy-install.pth file
+
+Using e:\projects\new-project\.scratch\realcases\pygcn\.paperrepro-venv\lib\site-packages
+Searching for typing-extensions==4.16.0
+Best match: typing-extensions 4.16.0
+Adding typing-extensions 4.16.0 to easy-install.pth file
+
+Using e:\projects\new-project\.scratch\realcases\pygcn\.paperrepro-venv\lib\site-packages
+Searching for filelock==4.2.4
+Best match: filelock 4.2.4
+Adding filelock 4.2.4 to easy-install.pth file
+
+Using e:\projects\new-project\.scratch\realcases\pygcn\.paperrepro-venv\lib\site-packages
+Searching for markupsafe==3.0.3
+Best match: markupsafe 3.0.3
+Adding markupsafe 3.0.3 to easy-install.pth file
+
+Using e:\projects\new-project\.scratch\realcases\pygcn\.paperrepro-venv\lib\site-packages
+Searching for mpmath==1.3.0
+Best match: mpmath 1.3.0
+Adding mpmath 1.3.0 to easy-install.pth file
+
+Using e:\projects\new-project\.scratch\realcases\pygcn\.paperrepro-venv\lib\site-packages
+Finished processing dependencies for pygcn==0.1
+
+[stderr]
+E:\Projects\new-project\.scratch\realcases\pygcn\.paperrepro-venv\Lib\site-packages\setuptools\_distutils\cmd.py:90: SetuptoolsDeprecationWarning: setup.py install is deprecated.
+!!
+
+        ********************************************************************************
+        Please avoid running ``setup.py`` directly.
+        Instead, use pypa/build, pypa/installer or other
+        standards-based tools.
+
+        See https://blog.ganssle.io/articles/2021/10/setup-py-deprecated.html for details.
+        ********************************************************************************
+
+!!
+  self.initialize_options()
+E:\Projects\new-project\.scratch\realcases\pygcn\.paperrepro-venv\Lib\site-packages\setuptools\_distutils\cmd.py:90: EasyInstallDeprecationWarning: easy_install command is deprecated.
+!!
+
+        ********************************************************************************
+        Please avoid running ``setup.py`` and ``easy_install``.
+        Instead, use pypa/build, pypa/installer or other
+        standards-based tools.
+
+        See https://github.com/pypa/setuptools/issues/917 for details.
+        ********************************************************************************
+
+!!
+  self.initialize_options()
+warning: build_py: byte-compiling is disabled, skipping.
+
+warning: install_lib: byte-compiling is disabled, skipping.
+
+zip_safe flag not set; analyzing archive contents...
+error removing build\bdist.win-amd64\egg: [WinError 5] 拒绝访问。: 'build\\bdist.win-amd64\\egg\\EGG-INFO\\dependency_links.txt'
+error removing build\bdist.win-amd64\egg: [WinError 5] 拒绝访问。: 'build\\bdist.win-amd64\\egg\\EGG-INFO\\PKG-INFO'
+error removing build\bdist.win-amd64\egg: [WinError 5] 拒绝访问。: 'build\\bdist.win-amd64\\egg\\EGG-INFO\\requires.txt'
+error removing build\bdist.win-amd64\egg: [WinError 5] 拒绝访问。: 'build\\bdist.win-amd64\\egg\\EGG-INFO\\SOURCES.txt'
+error removing build\bdist.win-amd64\egg: [WinError 5] 拒绝访问。: 'build\\bdist.win-amd64\\egg\\EGG-INFO\\top_level.txt'
+error removing build\bdist.win-amd64\egg: [WinError 5] 拒绝访问。: 'build\\bdist.win-amd64\\egg\\EGG-INFO\\zip-safe'
+error removing build\bdist.win-amd64\egg: [WinError 145] 目录不是空的。: 'build\\bdist.win-amd64\\egg\\EGG-INFO'
+error removing build\bdist.win-amd64\egg: [WinError 5] 拒绝访问。: 'build\\bdist.win-amd64\\egg\\pygcn\\layers.py'
+error removing build\bdist.win-amd64\egg: [WinError 5] 拒绝访问。: 'build\\bdist.win-amd64\\egg\\pygcn\\models.py'
+error removing build\bdist.win-amd64\egg: [WinError 5] 拒绝访问。: 'build\\bdist.win-amd64\\egg\\pygcn\\train.py'
+error removing build\bdist.win-amd64\egg: [WinError 5] 拒绝访问。: 'build\\bdist.win-amd64\\egg\\pygcn\\utils.py'
+error removing build\bdist.win-amd64\egg: [WinError 5] 拒绝访问。: 'build\\bdist.win-amd64\\egg\\pygcn\\__init__.py'
+error removing build\bdist.win-amd64\egg: [WinError 145] 目录不是空的。: 'build\\bdist.win-amd64\\egg\\pygcn'
+error removing build\bdist.win-amd64\egg: [WinError 145] 目录不是空的。: 'build\\bdist.win-amd64\\egg'
