@@ -86,5 +86,30 @@ class ScientificMLAdapter(DomainAdapter):
         ),
     )
 
+    RESULT_METRICS = {
+        "mae": "mae",
+        "rmse": "rmse",
+        "mse": "mse",
+        "r2": "r2",
+        "relative l1": "relative_l1",
+        "relative_l1": "relative_l1",
+        "relative l2": "relative_l2",
+        "relative_l2": "relative_l2",
+        "pde residual": "pde_residual",
+        "pde_residual": "pde_residual",
+        "energy error": "energy_error",
+        "energy_error": "energy_error",
+    }
+    RESULT_FILES = (
+        "pde_metrics.json",
+        "solver_metrics.json",
+        "sci_metrics.json",
+        "results_*.jsonl",
+        "metrics_*.json",
+    )
+    LOWER_IS_BETTER = DomainAdapter.LOWER_IS_BETTER | frozenset(
+        {"relative_l1", "relative_l2", "pde_residual", "energy_error"}
+    )
+
     def identify(self, doc: PaperDoc, scan: RepoScan) -> ExperimentProfile:
         return self._identify(doc, scan)

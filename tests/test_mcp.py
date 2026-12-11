@@ -3,6 +3,7 @@
 import io
 import json
 import os
+import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr
@@ -10,6 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import helpers  # noqa: F401
+from paperrepro.execute.queue import TaskQueue
 from paperrepro.mcp_server import EXEC_ENV, MCP_PROTOCOL_VERSION, PaperReproMCP
 
 READ_ONLY_TOOLS = {
@@ -23,7 +25,12 @@ READ_ONLY_TOOLS = {
     "get_evaluation",
     "list_adapters",
     "get_plan",
+    "get_run_status",
+    "get_run_logs",
+    "list_queue",
 }
+EXEC_TOOLS = {"start_run", "cancel_run"}
+FORBIDDEN_ARGS = ("command", "cmd", "shell", "argv", "args", "script")
 
 
 class _EnvMixin:
@@ -239,7 +246,7 @@ class TestEvidenceTools(_EnvMixin, unittest.TestCase):
     def test_get_plan_from_recipe_does_not_execute(self):
         recipe = self.root / "recipe.json"
         recipe.write_text(json.dumps({"name": "demo", "eval_cmd": "python eval.py", "metric": "accuracy"}), encoding="utf-8")
-        with patch("paperrepro.mcp_server.subprocess.run") as runner:
+        with patch("subprocess.run") as runner:
             plan = self._call("get_plan", {"recipe": str(recipe)})["structuredContent"]
         self.assertIn("python eval.py", plan["plan"]["text"])
         runner.assert_not_called()
@@ -283,8 +290,13 @@ class TestStartRun(_EnvMixin, unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
+        self.queue_dir = self.root / "queue"
+        os.environ["PAPERREPRO_QUEUE_DIR"] = str(self.queue_dir)
         self.recipe = self.root / "recipe.json"
-        self.recipe.write_text(json.dumps({"name": "demo", "eval_cmd": "python eval.py", "metric": "accuracy"}), encoding="utf-8")
+        self.recipe.write_text(
+            json.dumps({"name": "demo", "eval_cmd": "python eval.py", "metric": "accuracy"}),
+            encoding="utf-8",
+        )
         self.paper = self.root / "paper.md"
         self.paper.write_text("# Paper\n", encoding="utf-8")
         self.repo = self.root / "repo"
@@ -295,64 +307,166 @@ class TestStartRun(_EnvMixin, unittest.TestCase):
             "paper": str(self.paper),
             "repo": str(self.repo),
         }
+        self.server = PaperReproMCP()
 
     def _call(self, server, name, args):
         return server.handle(
             {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}}
         )
 
-    def test_not_registered_by_default(self):
-        server = PaperReproMCP()
-        names = {t["name"] for t in server.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})["result"]["tools"]}
-        self.assertNotIn("start_run", names)
-        response = self._call(server, "start_run", self.args)
-        self.assertEqual(response["error"]["code"], -32602)
-        self.assertIn("disabled", response["error"]["message"])
+    def _result(self, server, name, args):
+        response = self._call(server, name, args)
+        self.assertNotIn("error", response, response.get("error"))
+        result = response["result"]
+        self.assertEqual(json.loads(result["content"][0]["text"]), result["structuredContent"])
+        return result["structuredContent"]
 
-    def test_opt_in_requires_confirmation(self):
+    def _names(self, server):
+        response = server.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+        return {tool["name"] for tool in response["result"]["tools"]}
+
+    def test_execution_tools_are_not_registered_by_default(self):
+        self.assertEqual(self._names(self.server), READ_ONLY_TOOLS)
+        for name, args in (
+            ("start_run", self.args),
+            ("cancel_run", {"job_id": "a" * 12, "confirm": True}),
+        ):
+            response = self._call(self.server, name, args)
+            self.assertEqual(response["error"]["code"], -32602)
+            self.assertIn("disabled", response["error"]["message"])
+
+    def test_opt_in_registers_execution_tools_and_requires_confirmation(self):
         os.environ[EXEC_ENV] = "1"
         server = PaperReproMCP()
-        names = {t["name"] for t in server.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})["result"]["tools"]}
-        self.assertIn("start_run", names)
-        for args in ({"recipe": "x", "paper": "p", "repo": "r"}, {**self.args, "confirm": False}):
-            response = self._call(server, "start_run", args)
+        self.assertEqual(self._names(server), READ_ONLY_TOOLS | EXEC_TOOLS)
+        for name, args in (
+            ("start_run", {"recipe": "x", "paper": "p", "repo": "r"}),
+            ("start_run", {**self.args, "confirm": False}),
+            ("cancel_run", {"job_id": "a" * 12}),
+            ("cancel_run", {"job_id": "a" * 12, "confirm": False}),
+        ):
+            response = self._call(server, name, args)
             self.assertEqual(response["error"]["code"], -32602)
             self.assertIn("confirm=true", response["error"]["message"])
 
-    def test_rejects_arbitrary_command_and_unknown_args(self):
+    def test_rejects_arbitrary_commands_and_unknown_args(self):
         os.environ[EXEC_ENV] = "1"
         server = PaperReproMCP()
-        for extra in ({"command": "rm -rf /"}, {"shell": "true"}, {"whatever": 1}):
+        for key in FORBIDDEN_ARGS:
+            response = self._call(server, "start_run", {**self.args, key: "rm -rf /"})
+            self.assertEqual(response["error"]["code"], -32602)
+            self.assertIn("arbitrary command", response["error"]["message"])
+        for extra in ({"whatever": 1}, {"shell": "true"}):
             response = self._call(server, "start_run", {**self.args, **extra})
             self.assertEqual(response["error"]["code"], -32602)
+        response = self._call(
+            server, "cancel_run", {"job_id": "a" * 12, "confirm": True, "command": "rm -rf /"}
+        )
+        self.assertEqual(response["error"]["code"], -32602)
 
-    def test_rejects_missing_files_and_bad_backend(self):
+    def test_rejects_missing_files_and_invalid_options(self):
         os.environ[EXEC_ENV] = "1"
         server = PaperReproMCP()
-        response = self._call(server, "start_run", {**self.args, "recipe": str(self.root / "missing.json")})
-        self.assertEqual(response["error"]["code"], -32602)
-        self.assertIn("recipe file not found", response["error"]["message"])
-        response = self._call(server, "start_run", {**self.args, "backend": "sudo"})
-        self.assertEqual(response["error"]["code"], -32602)
+        cases = (
+            ({**self.args, "recipe": str(self.root / "missing.json")}, "recipe file not found"),
+            ({**self.args, "paper": str(self.root / "missing.md")}, "paper file not found"),
+            ({**self.args, "repo": str(self.root / "missing-repo")}, "repo directory not found"),
+            ({**self.args, "backend": "sudo"}, "unsupported backend"),
+            ({**self.args, "limit_minutes": 0}, "limit_minutes"),
+            ({**self.args, "gpu": "yes"}, "gpu must be a boolean"),
+        )
+        for args, expected in cases:
+            response = self._call(server, "start_run", args)
+            self.assertEqual(response["error"]["code"], -32602, response)
+            self.assertIn(expected, response["error"]["message"])
 
-    def test_confirmed_run_uses_fixed_argv_and_logs_plan(self):
+    def test_confirmed_run_queues_job_without_blocking(self):
         os.environ[EXEC_ENV] = "1"
         server = PaperReproMCP()
         stderr = io.StringIO()
-        with patch("paperrepro.mcp_server.subprocess.run") as runner, redirect_stderr(stderr):
-            runner.return_value.returncode = 0
-            runner.return_value.stdout = '{"status": "ok"}'
-            runner.return_value.stderr = ""
-            response = self._call(server, "start_run", {**self.args, "limit_minutes": 5})
-        self.assertNotIn("error", response, response.get("error"))
-        payload = response["result"]["structuredContent"]
-        self.assertEqual(payload["returncode"], 0)
+        with patch.object(TaskQueue, "start") as starter, redirect_stderr(stderr):
+            payload = self._result(
+                server,
+                "start_run",
+                {**self.args, "limit_minutes": 5, "gpu": True},
+            )
+        self.assertEqual(payload["tool"], "start_run")
+        self.assertTrue(payload["confirmed"])
+        self.assertEqual(payload["state"], "queued")
+        self.assertTrue(payload["queued"])
+        self.assertTrue(payload["job_id"])
+        self.assertEqual(payload["id"], payload["job_id"])
+        self.assertEqual(payload["queue_root"], str(self.queue_dir.resolve()))
+        self.assertTrue(payload["out_dir"])
+        self.assertIn("plan:", stderr.getvalue())
         argv = payload["argv"]
         self.assertEqual(argv[1:4], ["-m", "paperrepro", "run"])
         self.assertIn("--recipe", argv)
+        self.assertIn("--limit-minutes", argv)
+        self.assertIn("--gpu", argv)
         self.assertNotIn("rm -rf /", argv)
-        self.assertIn("plan:", stderr.getvalue())
-        runner.assert_called_once()
+        for key in ("stdout", "stderr", "returncode"):
+            self.assertNotIn(key, payload)
+        starter.assert_called_once()
+
+        queue = TaskQueue(self.queue_dir)
+        jobs = queue.list()
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs[0].id, payload["job_id"])
+        self.assertEqual(jobs[0].state, "queued")
+
+    def test_status_logs_list_and_cancel(self):
+        os.environ[EXEC_ENV] = "1"
+        server = PaperReproMCP()
+        queue = TaskQueue(self.queue_dir)
+        job = queue.submit([sys.executable, "-c", "print('hello')"], kind="run")
+        (self.queue_dir / "jobs" / job.id / "output.log").write_text("alpha\nbeta\n", encoding="utf-8")
+
+        status = self._result(server, "get_run_status", {"job_id": job.id})
+        self.assertEqual(status["id"], job.id)
+        self.assertEqual(status["state"], "queued")
+        self.assertNotIn("events", status)
+        with_events = self._result(server, "get_run_status", {"job_id": job.id, "include_events": True})
+        self.assertIn("queued", [event["state"] for event in with_events["events"]])
+
+        logs = self._result(server, "get_run_logs", {"job_id": job.id, "tail": 1})
+        self.assertEqual(logs["job_id"], job.id)
+        self.assertEqual(logs["logs"], "beta")
+        self.assertIn("queued", [event["state"] for event in logs["events_summary"]])
+        self.assertGreaterEqual(logs["event_count"], 1)
+
+        listing = self._result(server, "list_queue", {})
+        self.assertEqual(listing["queue_root"], str(self.queue_dir.resolve()))
+        self.assertEqual(listing["count"], 1)
+        self.assertEqual(listing["jobs"][0]["id"], job.id)
+
+        cancelled = self._result(server, "cancel_run", {"job_id": job.id, "confirm": True})
+        self.assertEqual(cancelled["id"], job.id)
+        self.assertEqual(cancelled["state"], "cancelled")
+        self.assertEqual(queue.get(job.id).state, "cancelled")
+        self.assertIn("cancelled", [event["state"] for event in queue.events(job.id)])
+
+    def test_queue_root_is_shared_between_server_instances(self):
+        queue = TaskQueue(self.queue_dir)
+        job = queue.submit([sys.executable, "-c", "print(1)"], kind="run")
+        read_only_server = PaperReproMCP()
+        second_server = PaperReproMCP()
+        for server in (read_only_server, second_server):
+            status = self._result(server, "get_run_status", {"job_id": job.id})
+            self.assertEqual(status["id"], job.id)
+            self.assertEqual(self._result(server, "list_queue", {})["count"], 1)
+
+    def test_bad_job_ids_and_log_arguments_are_rejected(self):
+        os.environ[EXEC_ENV] = "1"
+        server = PaperReproMCP()
+        for name, args in (
+            ("get_run_status", {"job_id": "../secret"}),
+            ("get_run_logs", {"job_id": "missing-job"}),
+            ("get_run_logs", {"job_id": "a" * 12, "tail": -1}),
+            ("cancel_run", {"job_id": "../secret", "confirm": True}),
+        ):
+            response = self._call(server, name, args)
+            self.assertEqual(response["error"]["code"], -32602, response)
 
 
 if __name__ == "__main__":

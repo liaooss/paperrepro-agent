@@ -62,5 +62,23 @@ class TimeSeriesAdapter(DomainAdapter):
         ("time_series_regression", ("temporal", "rolling window")),
     )
 
+    RESULT_METRICS = {
+        "mae": "mae",
+        "rmse": "rmse",
+        "mse": "mse",
+        "r2": "r2",
+        "mape": "mape",
+        "smape": "smape",
+        "accuracy": "accuracy",
+    }
+    RESULT_FILES = (
+        "forecast_metrics.json",
+        "ts_metrics.json",
+        "results_*.json",
+        "eval_*.jsonl",
+        "metrics_*.jsonl",
+    )
+    LOWER_IS_BETTER = DomainAdapter.LOWER_IS_BETTER | frozenset({"mape", "smape"})
+
     def identify(self, doc: PaperDoc, scan: RepoScan) -> ExperimentProfile:
         return self._identify(doc, scan)

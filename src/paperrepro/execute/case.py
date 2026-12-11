@@ -54,6 +54,7 @@ class RunAssessment:
     recommendation: Recommendation | None = None
     smoke: SmokeReport | None = None
     domain_profile: Any = None
+    adapter_metrics: dict[str, float] = field(default_factory=dict)
     evaluation: Any = None
     status: str = "INSUFFICIENT_EVIDENCE"
     status_reason: str = ""
@@ -82,6 +83,7 @@ class RunAssessment:
                 if self.domain_profile is not None and hasattr(self.domain_profile, "to_dict")
                 else self.domain_profile
             ),
+            "adapter_metrics": self.adapter_metrics,
             "evaluation": (
                 self.evaluation.to_dict()
                 if self.evaluation is not None and hasattr(self.evaluation, "to_dict")
@@ -311,8 +313,10 @@ def run_case(
         raise PlanError("nothing to run: pass --recipe FILE, or --auto to infer a plan")
 
     # Domain adapters only annotate the recipe with sourced evidence; they
-    # never invent an installation or evaluation command.
+    # never invent an installation or evaluation command. A completed run may
+    # additionally ask them to read result artifacts that the log parser missed.
     domain_profile = None
+    adapter = None
     if domain and domain != "off":
         chosen = detect_domain(doc, scan) if domain == "auto" else domain
         if chosen not in list_adapters():
@@ -356,6 +360,30 @@ def run_case(
             gpu=gpu,
             policy=RepairPolicy(enabled=repair, max_attempts=max_repairs),
         )
+    adapter_metrics: dict[str, float] = {}
+    if adapter is not None and domain_profile is not None:
+        declared = metric_canonical(recipe.metric) or recipe.metric
+        missing = declared not in run.metrics and recipe.metric not in run.metrics
+        if missing:
+            # The evaluation command may have written a result file without
+            # printing the metric. Read what is there; never overwrite a value
+            # that the runner already parsed from the real command log.
+            try:
+                adapter_metrics = adapter.evaluate_artifacts(out, recipe, domain_profile)
+            except (OSError, ValueError, TypeError) as exc:
+                note = f"adapter artifact evaluation skipped: {type(exc).__name__}: {exc}"
+                if note not in domain_profile.notes:
+                    domain_profile.notes.append(note)
+            for key, value in adapter_metrics.items():
+                run.metrics.setdefault(key, value)
+            if not adapter_metrics:
+                note = (
+                    f"adapter '{adapter.name}' found no numeric evidence for "
+                    f"'{recipe.metric}' under {out}"
+                )
+                if note not in domain_profile.notes:
+                    domain_profile.notes.append(note)
+
     outcomes = compare_claims(
         claims, run.metrics, tolerance_abs=recipe.tolerance_abs, tolerance_rel=recipe.tolerance_rel
     )
@@ -393,6 +421,7 @@ def run_case(
         recommendation=recommendation,
         smoke=smoke,
         domain_profile=domain_profile,
+        adapter_metrics=adapter_metrics,
         status=status,
         status_reason=status_reason,
         plan=plan,

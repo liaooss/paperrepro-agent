@@ -6,7 +6,7 @@ Last run: 2026-12-11, local Windows 11 / Python 3.14.8, and GitHub Actions
 ## Summary
 
 ```
-Ran 284 tests in ~80s
+Ran 322 tests in ~95s
 OK
 ```
 
@@ -25,9 +25,9 @@ need an interpreter create a throw-away virtualenv.
 | Risk rules | 12 | catalogue integrity, individual rules, no false blockers on the demo release |
 | Static verdict | 8 | R0-R3 mapping, author-dependent blockers, confidence bounds |
 | Static report/API | 9 | sections present, evidence pointers, JSON schema, plan checkboxes |
-| CLI | 12 | exit codes, plan-only safety, batch reporting, error paths |
+| CLI | 14 | exit codes, plan-only safety, batch and queue commands, error paths |
 | Recipe | 7 | validation, defaults, shipped recipe |
-| Execution runner + acquisition | 10 | command order, log paths, failure classification, PDF/tar safety |
+| Execution runner + acquisition | 12 | command order, failure classification, PDF/tar safety, adapter metric integration |
 | Metric parsing | 6 | regex precedence, JSON lines, generic scan, percent conversion |
 | Comparison | 10 | fraction/point normalisation in both directions, MATCH/CLOSE/MISMATCH/NOT_RUN |
 | Viability | 6 | dimension completeness, penalties, missing-asset verdict |
@@ -35,11 +35,13 @@ need an interpreter create a throw-away virtualenv.
 | Consistency audit | 16 | config and AST defaults, ten families, both-side evidence |
 | Reproduction status | 6 | five states and their boundaries |
 | Orchestrator | 17 | 12 states, transitions, persistence, events, retries, pause/resume, BLOCKED |
+| Role-based agents | 13 | nine roles, registry, structured results, orchestrator events |
 | Diagnosis and repair | 13 | extended taxonomy, reviewed symbol map, patch/backup/restore, api_rename |
-| Domain adapters | 12 | five adapters, detect_domain, sourced augmentation, stdlib metrics |
+| Domain adapters | 18 | five adapters, artifact collection, metric direction, compare, no invented data |
 | Research evaluation | 9 | six dimensions, four recommendations, independence of value and reproducibility |
-| MCP | 23 | original tools, new read tools, opt-in execution, validation, structured output |
-| Web view | 15 | markdown subset, escaping, tasks, comparison SVG, report centre, traversal |
+| Task queue | 4 | submission, streaming logs, persistence, cancel, validation |
+| MCP | 26 | read tools, opt-in async execution, status/logs/cancel, validation |
+| Web view | 23 | static views, tasks, comparison SVG, live queue, POST validation, traversal |
 | Recommendation | 8 | four outcomes, conditions, cost scaling, no-claim rule |
 | Seeds | 6 | placeholder and flag forms, mean/std, failed seed, all-failed |
 | Repair | 9 | unpin and mkdir strategies, restore, policy off, end-to-end loop |
@@ -55,7 +57,7 @@ need an interpreter create a throw-away virtualenv.
 | GPU execution | no GPU in CI | CUDA code paths untested |
 | Real-network acquisition | CI is offline by design | tarball fallback and URL download tested with mocks |
 | LLM live API | needs a key | client tested for degradation, JSON robustness and citation validation |
-| Real case per domain adapter | needs datasets, paper tables and compute | adapters are structural only; no claim of five reproduced domains |
+| Real case per domain adapter | needs datasets, paper tables and compute | adapters can read artifacts and compare metrics; no claim of five reproduced domains |
 | 20-release benchmark and verdict precision/recall | measurement work, not code | not claimed as complete |
 
 ## Reproduce

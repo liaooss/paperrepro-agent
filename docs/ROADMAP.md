@@ -2,6 +2,20 @@
 
 Status as of 2026-12-11. Phases follow `docs/PROJECT_PLAN.md`.
 
+## 0.12.0 - runnable autonomy and live queue (done)
+
+- Nine deterministic role agents are wired into the orchestrator; each result
+  is persisted as a structured event, and no agent receives a shell.
+- Domain adapters now read result files, compute domain metrics with correct
+  direction and compare them with paper claims; they never invent data.
+- Shared durable task queue: CLI, MCP and Web submit fixed-argv jobs to the
+  same directory, with streamed logs, events, status and cancellation.
+- MCP execution is asynchronous (`start_run` returns a job id) and adds
+  `get_run_status`, `get_run_logs`, `list_queue` and `cancel_run`.
+- Web adds `/queue` and `/queue/<id>` with auto-refresh and live logs, plus
+  validated `POST /api/queue` submission and cancellation.
+- 38 tests (322 total).
+
 ## 0.11.0 - V2/V3 capability pass (done)
 
 - Autonomous orchestration: durable tasks, 12 explicit states, event log,
@@ -57,18 +71,20 @@ Status as of 2026-12-11. Phases follow `docs/PROJECT_PLAN.md`.
 
 ## Phase 4 - surfaces (enhanced)
 
-- CLI: assess, run, batch, rules, tasks, task, adapters, mcp, web, version.
-- MCP: default read-only; execution requires `PAPERREPRO_MCP_ALLOW_EXECUTE=1`
-  plus confirmation and an existing recipe.
-- Web: localhost-only views for runs, tasks, comparison charts and reports.
+- CLI: assess, run, batch, queue, rules, tasks, task, adapters, mcp, web, version.
+- MCP: default read-only; execution submits to the shared queue and requires
+  `PAPERREPRO_MCP_ALLOW_EXECUTE=1` plus confirmation and an existing recipe.
+- Web: localhost-only runs, tasks, comparison charts, reports and a live queue
+  with submission, polling, logs and cancellation.
 
 ## Phase 5 - domains (framework done, case coverage open)
 
-Five adapters exist and are tested structurally. A domain is not claimed as
-validated until a real paper with committed raw logs reproduces through that
-adapter. Currently committed real cases are DistilBERT/SST-2 (NLP) and
-MIMIC-III (honest failure). The next work is one committed case each for
-time series, graph learning and scientific ML.
+Five adapters can now identify a task, collect real result files, evaluate
+supported metrics with correct direction and compare them with paper claims.
+A domain is still not claimed as validated until a real paper with committed
+raw logs reproduces through that adapter. Currently committed real cases are
+DistilBERT/SST-2 (NLP) and MIMIC-III (honest failure). The next work is one
+committed case each for time series, graph learning and scientific ML.
 
 ## Phase 6 - release (ongoing)
 

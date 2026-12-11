@@ -17,6 +17,7 @@ Three rules keep it honest:
 from __future__ import annotations
 
 from .backends import DockerBackend, LocalBackend, CondaBackend, get_backend
+from .queue import QueueJob, TaskQueue
 from .recipe import Recipe, RecipeError
 from .runner import CommandResult, RunResult, execute_recipe
 
@@ -24,6 +25,8 @@ __all__ = [
     "Recipe",
     "RecipeError",
     "CommandResult",
+    "QueueJob",
+    "TaskQueue",
     "RunResult",
     "execute_recipe",
     "get_backend",

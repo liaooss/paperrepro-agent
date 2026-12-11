@@ -8,12 +8,16 @@ this package writes shell commands.
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from pathlib import Path
+from typing import Any
 
+from ..execute.compare import to_points
 from ..execute.recipe import Recipe
 from ..models import PaperDoc, RepoScan
 from ..textutil import DATASET_SYNONYMS, METRIC_SYNONYMS, find_alias, metric_canonical
@@ -39,6 +43,53 @@ _SUPPORTED_ALIASES: dict[str, tuple[str, ...]] = {
     "r2": ("r2", "r^2", "r squared", "r-squared", "r2 score"),
     "auroc": ("auroc", "roc-auc", "roc auc", "auc", "area under roc curve"),
 }
+
+# Result files are read, never invented. Bounded scans keep a large repository
+# from turning artifact collection into a full-disk crawl.
+_NUMBER_PATTERN = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?"
+_NUMBER_RE = re.compile(rf"^\s*({_NUMBER_PATTERN})\s*(%?)\s*$")
+_MAX_RESULT_BYTES = 2_000_000
+_MAX_RESULT_FILES = 120
+
+_LOWER_IS_BETTER: frozenset[str] = frozenset(
+    {
+        "mae",
+        "rmse",
+        "mse",
+        "mape",
+        "smape",
+        "perplexity",
+        "wer",
+        "cer",
+        "lpips",
+        "fid",
+        "loss",
+        "error",
+    }
+)
+_FRACTION_METRICS: frozenset[str] = frozenset(
+    {
+        "accuracy",
+        "f1",
+        "auroc",
+        "r2",
+        "miou",
+        "iou",
+        "map",
+        "auprc",
+        "precision",
+        "recall",
+        "ssim",
+        "dice",
+        "bleu",
+        "rouge",
+        "em",
+        "mrr",
+        "ndcg",
+        "success_rate",
+        "pass@1",
+    }
+)
 
 
 @dataclass
@@ -219,6 +270,13 @@ class DomainAdapter(ABC):
     EXTRA_DATASETS: dict[str, tuple[str, ...]] = {}
     TASK_RULES: tuple[tuple[str, tuple[str, ...]], ...] = ()
     DEFAULT_TASK: str = "unknown"
+
+    # Artifact reading rules. Subclasses add the spellings and file names that
+    # are common in their field; every key/value must come from a real file.
+    RESULT_METRICS: dict[str, str] = {}
+    RESULT_FILES: tuple[str, ...] = ()
+    LOWER_IS_BETTER: frozenset[str] = _LOWER_IS_BETTER
+    FRACTION_METRICS: frozenset[str] = _FRACTION_METRICS
 
     def __init__(self) -> None:
         self.notes: list[str] = []
@@ -476,6 +534,289 @@ class DomainAdapter(ABC):
             self._record_note(f"{MANUAL_NOTE}: unsupported metric '{metric}'")
             return {}
         return {canonical: float(value)}
+
+    # ---- Evidence-only execution helpers ---------------------------------
+    #
+    # These methods never synthesise a command or a number. They only echo
+    # strings already present in the recipe/profile, read files that already
+    # exist under ``workdir``, and normalise numbers those files actually hold.
+
+    def prepare_dataset(self, recipe: Recipe, profile: ExperimentProfile) -> list[str]:
+        """List dataset evidence already present in the recipe and profile."""
+        self.last_note = ""
+        lines: list[str] = []
+        for command in recipe.data or []:
+            text = str(command).strip()
+            if text:
+                lines.append(f"recipe data: {text}")
+        for key in sorted(profile.data_hints or {}):
+            value = str(profile.data_hints[key]).strip()
+            if value:
+                lines.append(f"profile data hint ({key}): {value}")
+        for dataset in profile.datasets or []:
+            text = str(dataset).strip()
+            if text:
+                lines.append(f"profile dataset: {text}")
+        if not lines:
+            self._record_note(f"{MANUAL_NOTE}: no dataset evidence in recipe or profile")
+        return lines
+
+    def build_environment(self, recipe: Recipe, profile: ExperimentProfile) -> list[str]:
+        """List dependency evidence already declared by the recipe or detected."""
+        self.last_note = ""
+        lines: list[str] = []
+        for command in recipe.install or []:
+            text = str(command).strip()
+            if text:
+                lines.append(f"recipe install: {text}")
+        for note in profile.notes or []:
+            text = str(note).strip()
+            if text.startswith("repository dependency cue") or text.startswith(
+                "repository path cue"
+            ):
+                lines.append(f"detected manifest evidence: {text}")
+        if not lines:
+            self._record_note(f"{MANUAL_NOTE}: no dependency evidence in recipe or profile")
+        return lines
+
+    def _metric_key(self, raw: str) -> str | None:
+        """Canonicalise a result key without rejecting domain-specific metrics."""
+        text = str(raw or "").strip()
+        if not text:
+            return None
+        compact = _compact(text)
+        if not compact:
+            return None
+        mapped = self.RESULT_METRICS.get(text.lower()) or self.RESULT_METRICS.get(compact)
+        if mapped:
+            return mapped
+        canonical, _, _ = normalize_metric(text)
+        if canonical and canonical != text:
+            return canonical
+        mapped = metric_canonical(text)
+        if mapped:
+            return "auroc" if mapped == "auc" else mapped
+        return compact if compact in self.RESULT_METRICS else None
+
+    def _canonical_result_metric(self, raw: str) -> str | None:
+        """Return a metric key this adapter is allowed to report."""
+        key = self._metric_key(raw)
+        if not key:
+            return None
+        supported = set(self.RESULT_METRICS.values()) | SUPPORTED_METRICS
+        return key if key in supported else None
+
+    @staticmethod
+    def _coerce_number(value: Any) -> float | None:
+        """Read a real numeric value; percentages keep their written scale."""
+        if isinstance(value, bool):
+            return None
+        if isinstance(value, (int, float)):
+            number = float(value)
+            return number if math.isfinite(number) else None
+        if isinstance(value, str):
+            match = _NUMBER_RE.match(value.strip().replace(",", ""))
+            if not match:
+                return None
+            number = float(match.group(1))
+            return number if math.isfinite(number) else None
+        return None
+
+    def _read_json_numbers(self, value: Any, out: dict[str, float]) -> None:
+        if isinstance(value, Mapping):
+            for key, item in value.items():
+                metric = self._metric_key(str(key))
+                number = self._coerce_number(item)
+                if metric and number is not None:
+                    out.setdefault(metric, number)
+                else:
+                    self._read_json_numbers(item, out)
+        elif isinstance(value, (list, tuple)):
+            for item in value:
+                self._read_json_numbers(item, out)
+
+    @staticmethod
+    def _result_files(workdir: Path, patterns: Sequence[str]) -> list[Path]:
+        found: list[Path] = []
+        seen: set[Path] = set()
+        for pattern in patterns:
+            try:
+                candidates = sorted(workdir.rglob(pattern), key=lambda path: str(path))
+            except (OSError, ValueError):
+                continue
+            for path in candidates:
+                if path in seen or not path.is_file():
+                    continue
+                seen.add(path)
+                found.append(path)
+                if len(found) >= _MAX_RESULT_FILES:
+                    return found
+        return found
+
+    @staticmethod
+    def _read_result_text(path: Path) -> str:
+        try:
+            if path.stat().st_size > _MAX_RESULT_BYTES:
+                return ""
+            return path.read_text(encoding="utf-8", errors="replace")
+        except (OSError, ValueError):
+            return ""
+
+    def _log_patterns(self, recipe: Recipe) -> list[tuple[str, re.Pattern[str]]]:
+        aliases: set[str] = set()
+        if recipe.metric:
+            aliases.add(str(recipe.metric))
+        aliases.update(self.RESULT_METRICS)
+        for spellings in _SUPPORTED_ALIASES.values():
+            aliases.update(spellings)
+        for spellings in METRIC_SYNONYMS.values():
+            aliases.update(a for a in spellings if len(a) >= 3)
+        patterns: list[tuple[str, re.Pattern[str]]] = []
+        for alias in sorted(aliases, key=lambda text: (-len(text), text)):
+            metric = self._metric_key(alias)
+            if not metric:
+                continue
+            escaped = re.escape(alias.strip())
+            if not escaped:
+                continue
+            patterns.append(
+                (
+                    metric,
+                    re.compile(
+                        rf"(?<![A-Za-z0-9_]){escaped}\s*(?::|=|\bis\b|\bof\b)?\s*"
+                        rf"({_NUMBER_PATTERN})\s*(%?)",
+                        re.IGNORECASE,
+                    ),
+                )
+            )
+        return patterns
+
+    def collect_metrics(self, workdir: Path, recipe: Recipe) -> dict[str, float]:
+        """Read numbers from existing artifacts; never manufacture a result."""
+        self.last_note = ""
+        root = Path(workdir)
+        if not root.is_dir():
+            self._record_note(f"{MANUAL_NOTE}: no result directory at {root}")
+            return {}
+        collected: dict[str, float] = {}
+        log_collected: dict[str, float] = {}
+        tiers: tuple[tuple[str, ...], ...] = (
+            ("metrics.json",),
+            ("results.json",),
+            tuple(self.RESULT_FILES) + ("*.jsonl",),
+            ("*.log", "*.out"),
+        )
+        for tier, patterns in enumerate(tiers):
+            for path in self._result_files(root, patterns):
+                text = self._read_result_text(path)
+                if not text:
+                    continue
+                if tier < 3:
+                    payloads: list[Any] = []
+                    if path.suffix.lower() == ".jsonl":
+                        for line in text.splitlines():
+                            line = line.strip()
+                            if not line:
+                                continue
+                            try:
+                                payloads.append(json.loads(line))
+                            except ValueError:
+                                continue
+                    else:
+                        try:
+                            payloads.append(json.loads(text))
+                        except ValueError:
+                            continue
+                    for payload in payloads:
+                        self._read_json_numbers(payload, collected)
+                else:
+                    for metric, pattern in self._log_patterns(recipe):
+                        matches = list(pattern.finditer(text))
+                        if not matches:
+                            continue
+                        match = matches[-1]
+                        number = self._coerce_number(match.group(1))
+                        if number is not None:
+                            # A log summary is later than earlier progress lines,
+                            # but a structured result file still wins.
+                            log_collected[metric] = number
+        for metric, number in log_collected.items():
+            collected.setdefault(metric, number)
+        if not collected:
+            self._record_note(f"{MANUAL_NOTE}: no numeric result artifact found under {root}")
+        return collected
+
+    def _normalise_metric_value(self, metric: str, value: float) -> float:
+        """Put percentage-style values on the 0..1 scale used by the paper."""
+        if metric in self.FRACTION_METRICS and abs(value) > 1.5:
+            return value / 100.0
+        return value
+
+    def evaluate_artifacts(
+        self, workdir: Path, recipe: Recipe, profile: ExperimentProfile
+    ) -> dict[str, float]:
+        """Normalize metrics found in result artifacts for this domain."""
+        raw = self.collect_metrics(workdir, recipe)
+        evaluated: dict[str, float] = {}
+        for key, value in raw.items():
+            canonical = self._canonical_result_metric(key)
+            if canonical:
+                evaluated[canonical] = self._normalise_metric_value(canonical, value)
+        if not evaluated:
+            self._record_note(
+                f"{MANUAL_NOTE}: no supported metric in result artifacts for {profile.domain}"
+            )
+        return evaluated
+
+    def compare(
+        self,
+        paper_value: float,
+        measured: float,
+        metric: str,
+        *,
+        tolerance_abs: float = 0.5,
+        tolerance_rel: float = 0.01,
+    ) -> dict[str, float | str]:
+        """Compare two values with the correct direction for the metric."""
+        canonical = self._canonical_result_metric(metric) or self._metric_key(metric) or str(metric)
+        direction = (
+            "lower_is_better" if canonical in self.LOWER_IS_BETTER else "higher_is_better"
+        )
+        try:
+            paper = float(paper_value)
+            actual = float(measured)
+        except (TypeError, ValueError):
+            self._record_note(f"{MANUAL_NOTE}: compare needs numeric paper/measured values")
+            return {
+                "abs_delta": math.inf,
+                "rel_delta": math.inf,
+                "direction": direction,
+                "status": "MISMATCH",
+            }
+        if not math.isfinite(paper) or not math.isfinite(actual):
+            self._record_note(f"{MANUAL_NOTE}: compare needs finite paper/measured values")
+            return {
+                "abs_delta": math.inf,
+                "rel_delta": math.inf,
+                "direction": direction,
+                "status": "MISMATCH",
+            }
+        paper_pts = to_points(paper, paper)
+        measured_pts = to_points(actual, paper)
+        abs_delta = abs(measured_pts - paper_pts)
+        rel_delta = abs_delta / max(abs(paper_pts), 1e-9)
+        if abs_delta <= tolerance_abs or rel_delta <= tolerance_rel:
+            status = "MATCH"
+        elif abs_delta <= 2 * tolerance_abs:
+            status = "CLOSE"
+        else:
+            status = "MISMATCH"
+        return {
+            "abs_delta": round(abs_delta, 6),
+            "rel_delta": round(rel_delta, 6),
+            "direction": direction,
+            "status": status,
+        }
 
 
 class GenericAdapter(DomainAdapter):

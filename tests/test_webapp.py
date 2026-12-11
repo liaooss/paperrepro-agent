@@ -1,12 +1,15 @@
 """The read-only web view over run and task directories."""
 
 import json
+import os
+import sys
 import tempfile
 import threading
 import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
+from unittest import mock
 
 import helpers  # noqa: F401
 from paperrepro.webapp import index_rows, make_server, render_markdown
@@ -100,7 +103,12 @@ class TestServer(unittest.TestCase):
         )
         (tasks / "evaluation.md").write_text("# Task evaluation\n\nScore 4/5\n")
 
+        (self.root / "paper.md").write_text("# Paper\n", encoding="utf-8")
+        (self.root / "recipe.json").write_text("{}", encoding="utf-8")
+        (self.root / "repo").mkdir()
+
         self.server = make_server(self.root, port=0)
+        self.server.queue.stop()  # tests never run a real experiment
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         self.base = f"http://127.0.0.1:{self.server.server_address[1]}"
@@ -121,6 +129,23 @@ class TestServer(unittest.TestCase):
         except urllib.error.HTTPError as exc:
             exc.close()
             return exc.code
+
+    def _get_full(self, path):
+        with urllib.request.urlopen(self.base + path, timeout=10) as response:
+            return response.status, response.read().decode("utf-8"), response.headers
+
+    def _post(self, path, payload=None, content_type="application/json"):
+        data = None if payload is None else json.dumps(payload).encode("utf-8")
+        headers = {"Content-Type": content_type} if payload is not None else {}
+        request = urllib.request.Request(self.base + path, data=data, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(request, timeout=10) as response:
+                return response.status, response.read().decode("utf-8"), response.headers
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode("utf-8")
+            headers = exc.headers
+            exc.close()
+            return exc.code, body, headers
 
     def test_index_lists_runs(self):
         status, body = self._get("/")
@@ -194,6 +219,123 @@ class TestServer(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("&lt;script&gt;", body)
         self.assertNotIn("<script>alert(1)</script>", body)
+
+    def test_queue_pages_auto_refresh(self):
+        job = self.server.queue.submit(
+            [sys.executable, "-c", "print(1)"],
+            kind="run",
+            metadata={"note": "<script>alert(1)</script>"},
+        )
+        status, body = self._get("/queue")
+        self.assertEqual(status, 200)
+        self.assertIn(job.id, body)
+        self.assertIn("setInterval", body)
+        self.assertIn("/api/queue", body)
+
+        status, body = self._get(f"/queue/{job.id}")
+        self.assertEqual(status, 200)
+        self.assertIn("queue-state", body)
+        self.assertIn(f"/api/queue/{job.id}/logs", body)
+        self.assertIn("queue-cancel", body)
+        self.assertIn("&lt;script&gt;", body)
+        self.assertNotIn("<script>alert(1)</script>", body)
+
+    def test_queue_api_list_detail_and_logs(self):
+        job = self.server.queue.submit([sys.executable, "-c", "print(1)"], kind="run")
+        log_path = self.server.queue.root / "jobs" / job.id / "output.log"
+        log_path.write_text("alpha\nbeta\n", encoding="utf-8")
+
+        status, body, headers = self._get_full("/api/queue")
+        self.assertEqual(status, 200)
+        self.assertTrue(headers["Content-Type"].startswith("application/json"))
+        self.assertIn(job.id, {row["id"] for row in json.loads(body)})
+
+        status, body, headers = self._get_full(f"/api/queue/{job.id}")
+        self.assertEqual(status, 200)
+        self.assertTrue(headers["Content-Type"].startswith("application/json"))
+        detail = json.loads(body)
+        self.assertEqual(detail["id"], job.id)
+        self.assertIn("queued", [event["state"] for event in detail["events"]])
+
+        status, body, headers = self._get_full(f"/api/queue/{job.id}/logs?tail=1")
+        self.assertEqual(status, 200)
+        self.assertTrue(headers["Content-Type"].startswith("application/json"))
+        self.assertEqual(json.loads(body), {"job_id": job.id, "logs": "beta"})
+
+    def test_post_queue_submits_fixed_argv(self):
+        seen = {}
+
+        def fake_submit_run(**kwargs):
+            seen.update(kwargs)
+            return self.server.queue.submit(
+                [sys.executable, "-c", "print('ok')"],
+                kind="run",
+                metadata={"paper": kwargs["paper"]},
+            )
+
+        payload = {
+            "paper": str(self.root / "paper.md"),
+            "repo": str(self.root / "repo"),
+            "recipe": str(self.root / "recipe.json"),
+            "backend": "local",
+            "domain": "auto",
+            "gpu": False,
+        }
+        with mock.patch.object(self.server.queue, "submit_run", side_effect=fake_submit_run):
+            status, body, headers = self._post("/api/queue", payload)
+        self.assertEqual(status, 201, body)
+        self.assertTrue(headers["Content-Type"].startswith("application/json"))
+        job = json.loads(body)
+        self.assertEqual(job["state"], "queued")
+        self.assertEqual(seen["paper"], payload["paper"])
+        self.assertEqual(seen["recipe"], payload["recipe"])
+        status, listing, _ = self._get_full("/api/queue")
+        self.assertEqual(status, 200)
+        self.assertIn(job["id"], {row["id"] for row in json.loads(listing)})
+
+    def test_post_queue_rejects_arbitrary_commands(self):
+        for field in ("command", "argv", "shell"):
+            payload = {
+                "paper": str(self.root / "paper.md"),
+                "repo": str(self.root / "repo"),
+                "recipe": str(self.root / "recipe.json"),
+                field: "echo unsafe",
+            }
+            status, body, _ = self._post("/api/queue", payload)
+            self.assertEqual(status, 400, body)
+            self.assertIn(field, body)
+        self.assertEqual(self.server.queue.list(), [])
+
+    def test_post_cancel_changes_state(self):
+        job = self.server.queue.submit([sys.executable, "-c", "print(1)"], kind="run")
+        status, body, headers = self._post(f"/api/queue/{job.id}/cancel")
+        self.assertEqual(status, 200, body)
+        self.assertTrue(headers["Content-Type"].startswith("application/json"))
+        self.assertEqual(json.loads(body)["state"], "cancelled")
+        status, body, _ = self._get_full(f"/api/queue/{job.id}")
+        self.assertEqual(json.loads(body)["state"], "cancelled")
+
+    def test_post_limits_and_unknown_paths(self):
+        self.assertEqual(self._post("/api/runs", {})[0], 404)
+        self.assertEqual(self._post("/api/queue/nope/cancel")[0], 404)
+        oversized = {
+            "paper": "x" * (1024 * 1024 + 10),
+            "repo": str(self.root / "repo"),
+            "recipe": str(self.root / "recipe.json"),
+        }
+        self.assertEqual(self._post("/api/queue", oversized)[0], 413)
+
+    def test_queue_root_defaults_to_runs_dir(self):
+        self.assertEqual(self.server.queue.root, (self.root / ".queue").resolve())
+
+    def test_queue_root_env_override(self):
+        override = self.root / "alternate-queue"
+        with mock.patch.dict(os.environ, {"PAPERREPRO_QUEUE_DIR": str(override)}):
+            server = make_server(self.root, port=0)
+            try:
+                self.assertEqual(server.queue.root, override.resolve())
+            finally:
+                server.server_close()
 
     def test_host_is_loopback_only(self):
         with self.assertRaises(ValueError):

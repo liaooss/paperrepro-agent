@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -67,6 +68,29 @@ def build_parser() -> argparse.ArgumentParser:
     wp.add_argument("--runs", default="runs", help="directory containing run outputs")
     wp.add_argument("--port", type=int, default=8765)
     wp.add_argument("--host", default="127.0.0.1")
+
+    qp = sub.add_parser("queue", help="submit and inspect background reproduction jobs")
+    qp.add_argument(
+        "--root",
+        default=os.environ.get("PAPERREPRO_QUEUE_DIR", "runs/.queue"),
+        help="queue directory (shared with MCP and Web)",
+    )
+    qsub = qp.add_subparsers(dest="queue_command")
+    qs = qsub.add_parser("submit", help="enqueue a reproduction run")
+    qs.add_argument("paper")
+    qs.add_argument("--repo", required=True)
+    qs.add_argument("--recipe", required=True)
+    qs.add_argument("--out", default="")
+    qs.add_argument("--backend", default="local", choices=["local", "conda", "docker"])
+    qs.add_argument("--domain", default="auto")
+    qs.add_argument("--limit-minutes", type=int, default=None)
+    qs.add_argument("--gpu", action="store_true")
+    qsub.add_parser("list", help="list queue jobs")
+    qstatus = qsub.add_parser("status", help="show one queue job")
+    qstatus.add_argument("id")
+    qstatus.add_argument("--logs", action="store_true", help="include the captured output")
+    qcancel = qsub.add_parser("cancel", help="cancel a queue job")
+    qcancel.add_argument("id")
 
     bp = sub.add_parser("batch", help="run several reproduction tasks from a JSON manifest")
     bp.add_argument("manifest", help="JSON list of {name, paper, repo, recipe?, auto?, yes?} objects")
@@ -309,6 +333,60 @@ def cmd_task(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_queue(args: argparse.Namespace) -> int:
+    from .execute.queue import TaskQueue
+
+    queue = TaskQueue(Path(args.root), autostart=True)
+    command = getattr(args, "queue_command", None)
+    if command == "submit":
+        try:
+            job = queue.submit_run(
+                paper=args.paper,
+                repo=args.repo,
+                recipe=args.recipe,
+                out_dir=args.out or None,
+                backend=args.backend,
+                domain=args.domain,
+                limit_minutes=args.limit_minutes,
+                gpu=args.gpu,
+            )
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        print(f"{job.id} {job.state}")
+        return 0
+    if command == "list":
+        jobs = queue.list()
+        if not jobs:
+            print("no jobs")
+            return 0
+        for job in jobs:
+            print(f"{job.id:<16} {job.state:<12} {job.kind:<8} {job.created_at}")
+        return 0
+    if command == "status":
+        try:
+            job = queue.get(args.id)
+        except KeyError:
+            print(f"error: unknown job {args.id}", file=sys.stderr)
+            return 1
+        payload = job.to_dict()
+        if args.logs:
+            payload["logs"] = queue.logs(args.id)
+            payload["events"] = queue.events(args.id)
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+        return 0
+    if command == "cancel":
+        try:
+            job = queue.cancel(args.id)
+        except KeyError:
+            print(f"error: unknown job {args.id}", file=sys.stderr)
+            return 1
+        print(f"{job.id} {job.state}")
+        return 0
+    print("usage: paperrepro queue [--root DIR] {submit,list,status,cancel} ...")
+    return 0
+
+
 def cmd_batch(args: argparse.Namespace) -> int:
     """Run several paper/release pairs from a small JSON manifest."""
     import json
@@ -412,6 +490,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_run(args)
     if args.command == "batch":
         return cmd_batch(args)
+    if args.command == "queue":
+        return cmd_queue(args)
     if args.command == "adapters":
         return cmd_adapters(args)
     if args.command == "tasks":

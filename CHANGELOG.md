@@ -4,6 +4,37 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.0] - 2026-12-11
+
+The four remaining V2/V3 gaps become runnable features: role-based agents,
+execution-capable adapters, an asynchronous MCP execution tool and a live web
+task queue.
+
+### Added
+
+- `agents/`: nine deterministic role agents (orchestrator, paper analysis,
+  code analysis, consistency audit, experiment planning, environment,
+  execution, result analysis, research evaluation). Each produces a structured
+  result persisted in the orchestrator event log; agents never receive a shell.
+- `execute/queue.py`: a durable, cross-process background task queue with
+  fixed-argv jobs, exclusive claims, streamed logs, events, status and cancel.
+  CLI, MCP and Web share the same queue directory.
+- Domain adapters now read result files (`metrics.json`, `results.json`,
+  `*.jsonl`, logs), compute supported metrics with correct direction, compare
+  paper vs measured values and fill only metrics that the log parser missed.
+- MCP `start_run` is asynchronous and returns a job id. New tools:
+  `get_run_status`, `get_run_logs`, `list_queue`, `cancel_run`. Execution remains
+  opt-in via `PAPERREPRO_MCP_ALLOW_EXECUTE=1` and explicit confirmation.
+- Web: `/queue` and `/queue/<id>` with auto-refresh, live logs and cancel;
+  `POST /api/queue` accepts only validated run fields, never shell strings.
+- CLI: `paperrepro queue --root DIR submit|list|status|cancel`.
+- 38 tests (322 total).
+
+### Notes
+
+- The queue executes a fixed `paperrepro run` argv; it does not accept arbitrary
+  commands. `PAPERREPRO_QUEUE_DIR` selects a shared queue root.
+
 ## [0.11.0] - 2026-12-11
 
 V2/V3 capabilities: autonomous orchestration, conservative domain adapters,

@@ -20,7 +20,7 @@ time      0.6 min   disk 1.7 GB
 advice    use as a baseline
 ```
 
-当前版本 **0.11.0**，284 个测试，CI 全绿。
+当前版本 **0.12.0**，322 个测试，CI 全绿。
 
 ---
 
@@ -39,9 +39,11 @@ advice    use as a baseline
 
 **真实执行**（`paperrepro run`）回答"到底复现了没有"：隔离环境、真实命令、指标解析、与论文比对、五态结论、一致性审计、基线可行性评分。如果环境是因为很平常的原因挂的——比如某个版本的 wheel 已经不存在、脚本期望的目录不存在——它会做**一次有记录的有界修复**（保留补丁、还原 checkout），然后把两次运行都列出来。
 
-**自主编排**（`paperrepro run --orchestrated`）把一次复现变成有状态、可暂停、可恢复、可重试的任务，所有状态迁移都写入事件日志。实验失败会先分类诊断；缺权重、缺数据这类外部阻塞直接判为 `BLOCKED`，不会伪装成"论文没复现成功"。
+**多智能体自主编排**（`paperrepro run --orchestrated`）把一次复现变成有状态、可暂停、可恢复、可重试的任务。主控、论文分析、代码分析、一致性审计、实验规划、环境、执行、结果分析和科研评价九个角色各产出结构化结果并写入事件日志；实验仍由受控 runner 执行，Agent 不拥有任意 Shell。失败会先分类诊断；缺权重、缺数据这类外部阻塞直接判为 `BLOCKED`。
 
-**领域适配器**覆盖 CV、NLP、时间序列、图学习和科学机器学习。它们只从论文/仓库已有文本抽取任务与指标，不凭空生成运行命令；无法可靠判断时明确标记需要人工确认。
+**领域适配器**覆盖 CV、NLP、时间序列、图学习和科学机器学习。它们从论文/仓库已有文本抽取任务与指标，并在真实运行后读取结果文件、计算领域指标、按指标方向对比论文数值；没有证据时保持空结果，不凭空生成命令或数字。
+
+**异步任务队列**由 CLI、MCP 和 Web 共用。提交后立即返回 job id，后台 worker 以固定 argv 启动复现，日志逐行落盘，状态与事件可查询，可取消。MCP 执行工具和 Web 页面都建立在这条队列之上。
 
 **综合评价**在每次运行后给出六维评分和四类建议，明确区分"实验可复现性"与"论文是否值得参考"。复现成功不等于创新性强，复现失败也不等于没有价值。
 
@@ -76,17 +78,23 @@ paperrepro batch examples/batch.json --orchestrated
 paperrepro tasks
 paperrepro task TASK_ID --events
 paperrepro adapters
+
+# 异步队列：提交、查看、读日志、取消（CLI/MCP/Web 共用）
+paperrepro queue --root runs/.queue submit paper.pdf --repo ./code --recipe recipe.json
+paperrepro queue --root runs/.queue list
+paperrepro queue --root runs/.queue status JOB_ID --logs
+paperrepro queue --root runs/.queue cancel JOB_ID
 ```
 
 ## 三个入口，同一套引擎
 
 | 入口 | 命令 | 用途 |
 |---|---|---|
-| 命令行 | `paperrepro assess` / `run` / `batch` / `tasks` | 主要接口，适合写脚本和接 CI |
-| MCP | `paperrepro mcp` | 让别的 AI Agent 通过 stdio JSON-RPC 查证据、任务和评价 |
-| 网页 | `paperrepro web --runs runs/` | 查看运行、任务、对比图和报告中心，默认只绑 `127.0.0.1` |
+| 命令行 | `paperrepro assess` / `run` / `batch` / `queue` / `tasks` | 主要接口，适合写脚本和接 CI |
+| MCP | `paperrepro mcp` | 通过 stdio JSON-RPC 查证据、提交任务、读日志、取消任务 |
+| 网页 | `paperrepro web --runs runs/` | 提交任务、看实时日志、任务/对比图/报告中心，默认只绑 `127.0.0.1` |
 
-MCP 默认只暴露只读工具：`assess_paper`、`list_runs`、`get_run`、`get_report`、`list_tasks`、`get_task`、`get_task_events`、`get_evaluation`、`list_adapters`、`get_plan`。执行工具 `start_run` 必须显式开启 `PAPERREPRO_MCP_ALLOW_EXECUTE=1`，并且调用方必须确认、提供已存在的 recipe/paper/repo；它不接受任意命令字符串，也不经过 shell。启动一次容器构建仍应是人看着一份读得懂的 recipe 之后按下去的决定。
+MCP 默认只暴露只读工具。`start_run` 及 `get_run_status`/`get_run_logs`/`cancel_run` 等队列工具必须显式开启 `PAPERREPRO_MCP_ALLOW_EXECUTE=1`；`start_run` 还要求 `confirm=true` 和已存在的 recipe/paper/repo。提交后立即返回 job id，实际执行由共享队列的后台 worker 完成；工具不接受任意命令字符串，也不经过 shell。
 
 ```bash
 paperrepro mcp                 # 标准输入输出上的 JSON-RPC 2.0

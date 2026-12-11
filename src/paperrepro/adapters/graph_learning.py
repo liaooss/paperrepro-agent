@@ -63,5 +63,32 @@ class GraphLearningAdapter(DomainAdapter):
         ("graph_classification", ("graph classification", "molecular graph", "ogb")),
     )
 
+    RESULT_METRICS = {
+        "accuracy": "accuracy",
+        "acc": "accuracy",
+        "f1": "f1",
+        "macro-f1": "f1",
+        "micro-f1": "f1",
+        "auroc": "auroc",
+        "auc": "auroc",
+        "roc-auc": "auroc",
+        "auprc": "auprc",
+        "map": "map",
+        "mrr": "mrr",
+        "ndcg": "ndcg",
+        "hits@1": "hits@1",
+        "hits@10": "hits@10",
+    }
+    RESULT_FILES = (
+        "node_metrics.json",
+        "link_metrics.json",
+        "graph_metrics.json",
+        "ogb_results.json",
+        "metrics_*.jsonl",
+    )
+    FRACTION_METRICS = DomainAdapter.FRACTION_METRICS | frozenset(
+        {"hits@1", "hits@10"}
+    )
+
     def identify(self, doc: PaperDoc, scan: RepoScan) -> ExperimentProfile:
         return self._identify(doc, scan)

@@ -1,12 +1,17 @@
 """A small MCP server over stdio, exposing the evidence rather than a shell.
 
-The default surface is read-only: it inspects assessments, runs, task state and
-evaluation evidence. It deliberately does **not** accept a command string.
+The default surface is read-only: it inspects assessments, runs, task state,
+evaluation evidence and the shared execution queue. It deliberately does
+**not** accept a command string.
 
-A single opt-in tool, ``start_run``, can execute a reviewed recipe through the
-fixed paperrepro CLI argv. It is registered only when
-``PAPERREPRO_MCP_ALLOW_EXECUTE=1`` is set *before* the server is constructed,
-and every call must carry ``confirm: true`` plus a recipe, a paper and a repo.
+Opt-in tools ``start_run`` and ``cancel_run`` mutate the queue. They are
+registered only when ``PAPERREPRO_MCP_ALLOW_EXECUTE=1`` is set *before* the
+server is constructed, and every call must carry ``confirm: true``. A confirmed
+``start_run`` submits a fixed paperrepro CLI argv to :class:`TaskQueue` and
+returns immediately with a job id; it never blocks on a subprocess.
+
+The queue root comes from ``PAPERREPRO_QUEUE_DIR`` (default ``runs/.queue``),
+so the MCP surface and the web view can observe the same jobs.
 
 Transport: JSON-RPC 2.0, one JSON object per line on stdin/stdout. Diagnostics go
 to stderr, never to stdout.
@@ -18,11 +23,11 @@ import importlib
 import json
 import os
 import re
-import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
+from .execute.queue import TaskQueue
 from .version import __version__
 
 __all__ = [
@@ -39,6 +44,8 @@ __all__ = [
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
 EXEC_ENV = "PAPERREPRO_MCP_ALLOW_EXECUTE"
+QUEUE_ENV = "PAPERREPRO_QUEUE_DIR"
+DEFAULT_QUEUE_DIR = "runs/.queue"
 
 _TOOLS: list[dict[str, Any]] = [
     {
@@ -183,9 +190,10 @@ _TOOLS: list[dict[str, Any]] = [
 _START_RUN_TOOL: dict[str, Any] = {
     "name": "start_run",
     "description": (
-        "Opt-in controlled execution of a reviewed recipe via the fixed paperrepro CLI argv. "
+        "Opt-in asynchronous submission of a reviewed recipe to the shared task queue. "
         "Requires PAPERREPRO_MCP_ALLOW_EXECUTE=1 at server start and confirm=true; "
-        "arbitrary command strings are rejected."
+        "returns a job id immediately and never waits for a subprocess. "
+        "Arbitrary command strings are rejected."
     ),
     "inputSchema": {
         "type": "object",
@@ -207,6 +215,69 @@ _START_RUN_TOOL: dict[str, Any] = {
         "additionalProperties": False,
     },
 }
+
+_CANCEL_RUN_TOOL: dict[str, Any] = {
+    "name": "cancel_run",
+    "description": (
+        "Opt-in cancellation of a queued reproduction job. Requires "
+        "PAPERREPRO_MCP_ALLOW_EXECUTE=1 at server start and confirm=true."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "confirm": {"type": "boolean", "description": "Must be true to authorise cancellation"},
+            "job_id": {"type": "string", "description": "Queue job id returned by start_run"},
+        },
+        "required": ["confirm", "job_id"],
+        "additionalProperties": False,
+    },
+}
+
+_QUEUE_READ_TOOLS: list[dict[str, Any]] = [
+    {
+        "name": "get_run_status",
+        "description": "Return one queued job's state and metadata, optionally with its event log (read-only).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "job_id": {"type": "string", "description": "Queue job id returned by start_run"},
+                "include_events": {
+                    "type": "boolean",
+                    "description": "Include the job's queue events",
+                    "default": False,
+                },
+            },
+            "required": ["job_id"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "get_run_logs",
+        "description": "Return a queued job's captured output tail and event summary (read-only).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "job_id": {"type": "string", "description": "Queue job id returned by start_run"},
+                "tail": {
+                    "type": "integer",
+                    "description": "Number of trailing log lines to return (0 means all)",
+                    "minimum": 0,
+                    "maximum": 10000,
+                    "default": 200,
+                },
+            },
+            "required": ["job_id"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "list_queue",
+        "description": "List all jobs in the shared task queue with their current state (read-only).",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+]
+
+_EXEC_TOOLS: list[dict[str, Any]] = [_START_RUN_TOOL, _CANCEL_RUN_TOOL]
 
 _SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 _TASK_FILES = ("task.json", "metadata.json", "state.json")
@@ -236,6 +307,14 @@ class PaperReproMCP:
     def __init__(self, allow_execute: bool | None = None) -> None:
         self.initialized = False
         self.allow_execute = os.environ.get(EXEC_ENV, "") == "1" if allow_execute is None else bool(allow_execute)
+        self._queue: TaskQueue | None = None
+
+    def _queue_for_root(self) -> TaskQueue:
+        """Lazily bind to the shared queue root so all tools see the same jobs."""
+        if self._queue is None:
+            root = Path(os.environ.get(QUEUE_ENV) or DEFAULT_QUEUE_DIR).expanduser().resolve()
+            self._queue = TaskQueue(root)
+        return self._queue
 
     # -- protocol ---------------------------------------------------------- #
     def handle(self, message: dict[str, Any]) -> dict[str, Any] | None:
@@ -273,7 +352,7 @@ class PaperReproMCP:
             return _error(request_id, -32603, f"{type(exc).__name__}: {exc}")
 
     def _tools(self) -> list[dict[str, Any]]:
-        return _TOOLS + ([_START_RUN_TOOL] if self.allow_execute else [])
+        return _TOOLS + _QUEUE_READ_TOOLS + (_EXEC_TOOLS if self.allow_execute else [])
 
     # -- tools ------------------------------------------------------------- #
     def _call(self, name: str | None, args: dict[str, Any]) -> dict[str, Any]:
@@ -288,15 +367,19 @@ class PaperReproMCP:
             "get_evaluation": self._get_evaluation,
             "list_adapters": self._list_adapters,
             "get_plan": self._get_plan,
+            "get_run_status": self._get_run_status,
+            "get_run_logs": self._get_run_logs,
+            "list_queue": self._list_queue,
             "start_run": self._start_run,
+            "cancel_run": self._cancel_run,
         }
         handler = handlers.get(name or "")
         if handler is None:
             raise MCPError(-32602, f"unknown tool: {name}")
-        if name == "start_run" and not self.allow_execute:
+        if name in {"start_run", "cancel_run"} and not self.allow_execute:
             raise MCPError(
                 -32602,
-                f"start_run is disabled; set {EXEC_ENV}=1 before starting the server",
+                f"{name} is disabled; set {EXEC_ENV}=1 before starting the server",
             )
         return handler(args)
 
@@ -489,13 +572,11 @@ class PaperReproMCP:
             raise MCPError(-32602, f"recipe file not found: {recipe_path}")
         if not repo_path.is_dir():
             raise MCPError(-32602, f"repo directory not found: {repo_path}")
-        if str(paper_value).lower().startswith(("http://", "https://")):
-            paper = str(paper_value)
-        else:
-            paper_path = Path(paper_value).expanduser()  # type: ignore[arg-type]
+        paper = str(paper_value)
+        if not paper.lower().startswith(("http://", "https://")):
+            paper_path = Path(paper_value).expanduser()
             if not paper_path.is_file():
                 raise MCPError(-32602, f"paper file not found: {paper_path}")
-            paper = str(paper_path)
 
         backend = args.get("backend") or "local"
         if backend not in {"local", "conda", "docker"}:
@@ -506,83 +587,148 @@ class PaperReproMCP:
         gpu = args.get("gpu", False)
         if not isinstance(gpu, bool):
             raise MCPError(-32602, "gpu must be a boolean")
-        out_dir = str(args.get("out_dir") or f"runs/{recipe_path.stem}")
+        out_dir = args.get("out_dir")
+        if out_dir is not None and (not isinstance(out_dir, str) or not out_dir.strip()):
+            raise MCPError(-32602, "out_dir must be a non-empty string when provided")
 
         try:
             from .execute.recipe import load_recipe
             from .plan.infer import describe
 
-            recipe = load_recipe(recipe_path)
-            plan_text = describe(recipe)
+            plan_text = describe(load_recipe(recipe_path))
         except Exception as exc:  # noqa: BLE001 - turn parse errors into protocol errors
             raise MCPError(-32602, f"cannot describe recipe {recipe_path}: {exc}") from exc
 
-        argv = [
-            sys.executable,
-            "-m",
-            "paperrepro",
-            "run",
-            paper,
-            "--repo",
-            str(repo_path),
-            "--recipe",
-            str(recipe_path.resolve()),
-            "--out",
-            out_dir,
-            "--yes",
-            "--json",
-            "--quiet",
-        ]
-        if backend != "local":
-            argv.extend(["--backend", backend])
-        if limit is not None:
-            argv.extend(["--limit-minutes", str(limit)])
-        if gpu:
-            argv.append("--gpu")
+        queue = self._queue_for_root()
+        try:
+            job = queue.submit_run(
+                paper=paper,
+                repo=str(repo_path),
+                recipe=str(recipe_path),
+                out_dir=out_dir,
+                backend=backend,
+                limit_minutes=limit,
+                gpu=gpu,
+            )
+        except (ValueError, OSError) as exc:
+            raise MCPError(-32602, f"cannot queue run: {exc}") from exc
+        # A queued job only runs once a worker exists; start it lazily.
+        queue.start()
 
-        plan = {
+        payload = {
             "tool": "start_run",
             "confirmed": True,
             "env_flag": EXEC_ENV,
-            "argv": argv,
+            "job_id": job.id,
+            "id": job.id,
+            "state": job.state,
+            "queued": True,
             "plan": plan_text,
-            "out_dir": out_dir,
+            "queue_root": str(queue.root),
+            "out_dir": job.metadata.get("out_dir", ""),
+            "argv": job.argv,
+            "job": job.to_dict(),
         }
         # Diagnostics belong on stderr; stdout is reserved for JSON-RPC.
-        print(f"[{plan['tool']}] plan:\n{plan_text}\nargv: {argv!r}", file=sys.stderr, flush=True)
+        print(f"[start_run] queued job {job.id} at {queue.root}\n{plan_text}", file=sys.stderr, flush=True)
+        return _structured(payload)
 
+    def _job_arg(self, args: dict[str, Any], *, tool: str, allowed: set[str]) -> str:
+        if not isinstance(args, dict):
+            raise MCPError(-32602, "arguments must be an object")
+        unknown = sorted(set(args) - allowed)
+        if unknown:
+            raise MCPError(-32602, f"unexpected {tool} arguments: {', '.join(unknown)}")
+        job_id = args.get("job_id")
+        if not isinstance(job_id, str) or not job_id.strip():
+            raise MCPError(-32602, "'job_id' is required")
+        return _safe_id(job_id)
+
+    def _get_job(self, job_id: str) -> tuple[TaskQueue, Any]:
+        queue = self._queue_for_root()
         try:
-            completed = subprocess.run(
-                argv,
-                capture_output=True,
-                text=True,
-                check=False,
-                timeout=limit * 60 + 60 if limit else None,
-            )
-        except subprocess.TimeoutExpired as exc:
-            raise MCPError(-32603, f"start_run timed out after {limit} minutes") from exc
-        except OSError as exc:
-            raise MCPError(-32603, f"start_run could not launch the CLI: {exc}") from exc
+            return queue, queue.get(job_id)
+        except KeyError:
+            raise MCPError(-32602, f"unknown job: {job_id}") from None
+        except (ValueError, OSError) as exc:
+            raise MCPError(-32603, f"unreadable job {job_id}: {exc}") from exc
 
-        plan.update(
-            {
-                "returncode": completed.returncode,
-                "stdout": _clip(completed.stdout),
-                "stderr": _clip(completed.stderr),
-            }
-        )
-        return _structured(plan)
+    def _get_run_status(self, args: dict[str, Any]) -> dict[str, Any]:
+        job_id = self._job_arg(args, tool="get_run_status", allowed={"job_id", "include_events"})
+        include_events = args.get("include_events", False)
+        if not isinstance(include_events, bool):
+            raise MCPError(-32602, "include_events must be a boolean")
+        queue, job = self._get_job(job_id)
+        payload = {"tool": "get_run_status", **job.to_dict()}
+        if include_events:
+            payload["events"] = queue.events(job_id)
+        return _structured(payload)
+
+    def _get_run_logs(self, args: dict[str, Any]) -> dict[str, Any]:
+        job_id = self._job_arg(args, tool="get_run_logs", allowed={"job_id", "tail"})
+        tail = args.get("tail", 200)
+        if isinstance(tail, bool) or not isinstance(tail, int) or not 0 <= tail <= 10000:
+            raise MCPError(-32602, "tail must be an integer between 0 and 10000")
+        queue, job = self._get_job(job_id)
+        events = queue.events(job_id)
+        payload = {
+            "tool": "get_run_logs",
+            "job_id": job_id,
+            "state": job.state,
+            "logs": queue.logs(job_id, tail=tail),
+            "events_summary": events[-tail:] if tail else events,
+            "event_count": len(events),
+        }
+        return _structured(payload)
+
+    def _list_queue(self, args: dict[str, Any]) -> dict[str, Any]:
+        if not isinstance(args, dict):
+            raise MCPError(-32602, "arguments must be an object")
+        if args:
+            raise MCPError(-32602, f"unexpected list_queue arguments: {', '.join(sorted(args))}")
+        queue = self._queue_for_root()
+        jobs = [job.to_dict() for job in queue.list()]
+        payload = {"tool": "list_queue", "queue_root": str(queue.root), "count": len(jobs), "jobs": jobs}
+        return _structured(payload)
+
+    def _cancel_run(self, args: dict[str, Any]) -> dict[str, Any]:
+        if not self.allow_execute:
+            raise MCPError(
+                -32602,
+                f"cancel_run is disabled; set {EXEC_ENV}=1 before starting the server",
+            )
+        if not isinstance(args, dict):
+            raise MCPError(-32602, "arguments must be an object")
+        forbidden = {"command", "cmd", "shell", "argv", "args", "script"}
+        if forbidden.intersection(args):
+            raise MCPError(-32602, "cancel_run rejects arbitrary command strings")
+        allowed = set(_CANCEL_RUN_TOOL["inputSchema"]["properties"])
+        unknown = sorted(set(args) - allowed)
+        if unknown:
+            raise MCPError(-32602, f"unexpected cancel_run arguments: {', '.join(unknown)}")
+        if args.get("confirm") is not True:
+            raise MCPError(-32602, "cancel_run requires confirm=true")
+        job_id = _safe_id(args.get("job_id"))
+        queue = self._queue_for_root()
+        try:
+            job = queue.cancel(job_id)
+        except KeyError:
+            raise MCPError(-32602, f"unknown job: {job_id}") from None
+        except (ValueError, OSError) as exc:
+            raise MCPError(-32603, f"cannot cancel job {job_id}: {exc}") from exc
+        payload = {
+            "tool": "cancel_run",
+            "confirmed": True,
+            "env_flag": EXEC_ENV,
+            **job.to_dict(),
+        }
+        return _structured(payload)
 
 
 # -- evidence helpers (shared with the web view) ----------------------------- #
 def _structured(payload: dict[str, Any]) -> dict[str, Any]:
     text = json.dumps(payload, indent=2, ensure_ascii=False, default=str)
     return {"content": [{"type": "text", "text": text}], "structuredContent": payload}
-
-
-def _clip(text: str | None, limit: int = 4000) -> str:
-    value = text or ""
-    return value if len(value) <= limit else value[:limit] + f"\n... truncated ({len(value)} chars)"
 
 
 def _safe_id(value: Any) -> str:

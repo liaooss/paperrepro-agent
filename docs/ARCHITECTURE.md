@@ -55,17 +55,19 @@ Everything below serves that chain.
 | `execute/parse.py` | metrics out of output | explicit regex beats heuristics |
 | `execute/compare.py` | paper vs measured | unit normalisation is explicit |
 | `execute/repair.py` | bounded environment repair | never touches model or training logic |
+| `execute/queue.py` | shared durable background job queue | fixed argv only; logs and events are persisted |
 | `execute/status.py` | five-state verdict | no evidence is not a negative result |
 | `execute/viability.py` | should this be a baseline | dimensions are independent and named |
-| `adapters/` | five domain adapters behind one interface | never invent commands or metrics |
+| `agents/` | nine deterministic role agents | structured results; no arbitrary shell |
+| `adapters/` | five adapters that identify, collect, evaluate and compare | never invent commands or metrics |
 | `audit/config_audit.py` | paper hyperparameters vs code | quotes both sides; AST defaults fill gaps |
 | `risk/rules.py` | 17 static checks | pure functions of the scan |
 | `verdict/score.py` | static R0-R3 | documented in RUBRIC.md and tested |
 | `orchestrator/` | durable task states and events | every transition is recorded |
 | `diagnosis/` | extended failure taxonomy and bounded patches | reviewed symbol map only; no algorithm edits |
 | `evaluation/` | six-dimensional research reference score | reproducibility and academic value are independent |
-| `mcp_server.py` | JSON-RPC over stdio | read-only by default; execution requires opt-in + confirmation |
-| `webapp.py` | localhost task/report/comparison view | serves run directories, never starts one |
+| `mcp_server.py` | JSON-RPC over stdio | read-only by default; execution submits to the queue with opt-in + confirmation |
+| `webapp.py` | localhost run/task/queue/comparison view | no arbitrary commands; jobs are validated queue submissions |
 | `llm/client.py` | optional prose | may never introduce a fact |
 
 ## Data flow of one run

@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import math
+import tempfile
 import unittest
+from pathlib import Path
 
 import helpers  # noqa: F401
 from paperrepro.adapters import (
@@ -283,6 +286,166 @@ class TestAdapterBehaviour(unittest.TestCase):
         self.assertIn(MANUAL_NOTE, adapter.last_note)
         self.assertEqual(adapter.evaluate([1.0], [0.0, 1.0], "mae"), {})
         self.assertEqual(adapter.evaluate(["x"], [1.0], "mae"), {})
+
+
+ARTIFACT_CASES = (
+    # domain, recipe metric, result file, written payload, canonical, expected, direction
+    (
+        "computer_vision",
+        "accuracy",
+        "metrics.json",
+        {"top-1": 91.3},
+        "accuracy",
+        0.913,
+        "higher_is_better",
+    ),
+    (
+        "nlp",
+        "f1",
+        "eval_results.json",
+        {"macro-F1": 88.5},
+        "f1",
+        0.885,
+        "higher_is_better",
+    ),
+    (
+        "time_series",
+        "mae",
+        "forecast_metrics.json",
+        {"MAE": 0.42},
+        "mae",
+        0.42,
+        "lower_is_better",
+    ),
+    (
+        "graph_learning",
+        "auroc",
+        "node_metrics.json",
+        {"AUC": 0.87},
+        "auroc",
+        0.87,
+        "higher_is_better",
+    ),
+    (
+        "scientific_ml",
+        "rmse",
+        "pde_metrics.json",
+        {"RMSE": 1.25},
+        "rmse",
+        1.25,
+        "lower_is_better",
+    ),
+)
+
+
+class TestExecutionEvidence(unittest.TestCase):
+    def _profile(self, name: str) -> ExperimentProfile:
+        for expected, _, doc, repo in DOMAIN_SAMPLES:
+            if expected == name:
+                return get_adapter(name).identify(doc, repo)
+        raise AssertionError(f"no sample for {name}")
+
+    def test_each_domain_collects_evaluates_and_compares(self):
+        for name, recipe_metric, filename, payload, canonical, expected, direction in ARTIFACT_CASES:
+            with self.subTest(domain=name):
+                adapter = get_adapter(name)
+                profile = self._profile(name)
+                with tempfile.TemporaryDirectory() as tmp:
+                    root = Path(tmp)
+                    (root / filename).write_text(json.dumps(payload), encoding="utf-8")
+                    recipe = Recipe(name="artifacts", eval_cmd="run", metric=recipe_metric)
+                    collected = adapter.collect_metrics(root, recipe)
+                    self.assertAlmostEqual(collected[canonical], list(payload.values())[0])
+                    evaluated = adapter.evaluate_artifacts(root, recipe, profile)
+                    self.assertAlmostEqual(evaluated[canonical], expected)
+                    same = adapter.compare(expected, expected, canonical)
+                    self.assertEqual(same["direction"], direction)
+                    self.assertEqual(same["status"], "MATCH")
+                    worse = expected * (2.0 if direction == "lower_is_better" else 0.5)
+                    mismatch = adapter.compare(expected, worse, canonical)
+                    self.assertEqual(mismatch["direction"], direction)
+                    self.assertEqual(mismatch["status"], "MISMATCH")
+                    self.assertGreater(mismatch["abs_delta"], same["abs_delta"])
+
+    def test_structured_files_win_over_logs_and_are_merged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "metrics.json").write_text(
+                json.dumps({"accuracy": 0.91}), encoding="utf-8"
+            )
+            (root / "results.json").write_text(
+                json.dumps({"accuracy": 0.99, "f1": 0.8}), encoding="utf-8"
+            )
+            (root / "eval.log").write_text(
+                "step 1 accuracy: 0.10\nstep 2 accuracy: 0.20\n", encoding="utf-8"
+            )
+            adapter = get_adapter("computer_vision")
+            recipe = Recipe(name="priority", eval_cmd="run", metric="accuracy")
+            collected = adapter.collect_metrics(root, recipe)
+            self.assertAlmostEqual(collected["accuracy"], 0.91)
+            self.assertAlmostEqual(collected["f1"], 0.8)
+
+    def test_logs_and_jsonl_are_read_when_no_summary_file_exists(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "metrics.jsonl").write_text(
+                json.dumps({"f1": 0.75}) + "\n" + json.dumps({"accuracy": 0.88}) + "\n",
+                encoding="utf-8",
+            )
+            (root / "train.log").write_text("final mae: 0.33\n", encoding="utf-8")
+            adapter = get_adapter("nlp")
+            recipe = Recipe(name="files", eval_cmd="run", metric="accuracy")
+            collected = adapter.collect_metrics(root, recipe)
+            self.assertAlmostEqual(collected["f1"], 0.75)
+            self.assertAlmostEqual(collected["accuracy"], 0.88)
+            self.assertAlmostEqual(collected["mae"], 0.33)
+
+    def test_missing_artifacts_are_empty_and_noted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            adapter = get_adapter("time_series")
+            recipe = Recipe(name="empty", eval_cmd="run", metric="mae")
+            profile = self._profile("time_series")
+            self.assertEqual(adapter.collect_metrics(root, recipe), {})
+            self.assertEqual(adapter.evaluate_artifacts(root, recipe, profile), {})
+            self.assertIn(MANUAL_NOTE, adapter.last_note)
+
+    def test_unsupported_domain_metric_is_not_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "metrics.json").write_text(
+                json.dumps({"bleu": 32.1}), encoding="utf-8"
+            )
+            recipe = Recipe(name="x", eval_cmd="run", metric="bleu")
+            adapter = get_adapter("generic")
+            profile = ExperimentProfile(domain="generic", task_type="unknown")
+            self.assertAlmostEqual(adapter.collect_metrics(root, recipe)["bleu"], 32.1)
+            self.assertEqual(adapter.evaluate_artifacts(root, recipe, profile), {})
+            nlp = get_adapter("nlp")
+            nlp_profile = self._profile("nlp")
+            self.assertAlmostEqual(
+                nlp.evaluate_artifacts(root, recipe, nlp_profile)["bleu"], 0.321
+            )
+
+    def test_prepare_and_build_only_echo_existing_evidence(self):
+        adapter = get_adapter("nlp")
+        profile = self._profile("nlp")
+        recipe = Recipe(
+            name="n",
+            eval_cmd="run",
+            install=["{pip} install -r requirements.txt"],
+            data=["{python} prepare.py"],
+            metric="f1",
+        )
+        prepared = adapter.prepare_dataset(recipe, profile)
+        environment = adapter.build_environment(recipe, profile)
+        self.assertTrue(any("prepare.py" in line for line in prepared))
+        self.assertTrue(any("sst2" in line for line in prepared))
+        self.assertTrue(any("requirements.txt" in line for line in environment))
+        self.assertTrue(any("transformers" in line for line in environment))
+        self.assertFalse(
+            any("wget" in line or "curl" in line for line in prepared + environment)
+        )
 
 
 if __name__ == "__main__":  # pragma: no cover

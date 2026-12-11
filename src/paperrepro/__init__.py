@@ -12,19 +12,26 @@ The public entry point is :func:`assess`; the command line wrapper lives in
 from __future__ import annotations
 
 from .adapters import detect_domain, get_adapter, list_adapters
+from .agents import AgentRegistry, AgentResult, default_registry
 from .api import Assessment, assess
 from .diagnosis import classify
 from .evaluation import evaluate, render_evaluation_markdown
+from .execute.queue import QueueJob, TaskQueue
 from .orchestrator import Orchestrator, TaskStore, TaskStatus
 from .version import __version__
 
 __all__ = [
+    "AgentRegistry",
+    "AgentResult",
     "Assessment",
     "Orchestrator",
+    "QueueJob",
+    "TaskQueue",
     "TaskStatus",
     "TaskStore",
     "assess",
     "classify",
+    "default_registry",
     "detect_domain",
     "evaluate",
     "get_adapter",

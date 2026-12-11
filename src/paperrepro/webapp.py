@@ -1,10 +1,10 @@
-"""A read-only web view over run and task directories.
+"""A localhost web view over run/task directories and the shared job queue.
 
 A run writes a directory: ``run_report.md``, ``results.json`` and raw logs. An
 orchestrator writes ``tasks/<id>/task.json`` and ``events.jsonl``. This module
-serves that evidence, and nothing else. It is a viewer, not a console: there is
-no way to start a run from the browser, and every requested path is resolved
-under the configured root before it is opened.
+serves that evidence and exposes a small, fixed-argv queue console: runs can be
+submitted, observed and cancelled, but the browser never supplies a shell
+command. Every file path is resolved under the configured root.
 
 Standard library only, bound to localhost by default.
 """
@@ -13,15 +13,30 @@ from __future__ import annotations
 
 import html
 import json
+import os
 import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote, unquote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
+from .execute.queue import QueueJob, TaskQueue
 from .mcp_server import iter_tasks, read_events, read_task
 
 __all__ = ["render_markdown", "serve", "make_server", "index_rows"]
+
+_MAX_BODY = 1024 * 1024
+_SUBMIT_FIELDS = {
+    "paper",
+    "repo",
+    "recipe",
+    "backend",
+    "limit_minutes",
+    "gpu",
+    "domain",
+    "out_dir",
+}
+_BLOCKED_FIELDS = {"command", "argv", "shell"}
 
 _HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
 _TABLE_SEP = re.compile(r"^\s*\|?[\s:-]+\|[\s:|-]+\|?\s*$")
@@ -340,10 +355,184 @@ def _reports_page(root: Path) -> str:
     return _page("PaperRepro reports", body)
 
 
+def _queue_page(queue: TaskQueue) -> str:
+    jobs = queue.list()
+    rows = "".join(
+        "<tr>"
+        f"<td><a href='/queue/{quote(job.id, safe='')}'>{_esc(job.id)}</a></td>"
+        f"<td>{_esc(job.state)}</td><td>{_esc(job.kind)}</td><td>{_esc(job.created_at)}</td>"
+        "</tr>"
+        for job in jobs
+    )
+    form = (
+        "<h2>Submit a run</h2>"
+        "<form id='queue-form'>"
+        "<label>Paper <input name='paper' required></label> "
+        "<label>Repo <input name='repo' required></label> "
+        "<label>Recipe <input name='recipe' required></label> "
+        "<label>Backend <input name='backend' value='local'></label> "
+        "<label>Domain <input name='domain' value='auto'></label> "
+        "<label>Limit (min) <input name='limit_minutes' type='number' min='1'></label> "
+        "<label><input name='gpu' type='checkbox'> GPU</label> "
+        "<label>Output dir <input name='out_dir'></label> "
+        "<button type='submit'>Submit</button></form>"
+        "<p id='queue-error' style='color:#cf222e'></p>"
+    )
+    script = """
+<script>
+(function () {
+  var body = document.getElementById('queue-body');
+  function td(text) { var cell = document.createElement('td'); cell.textContent = text; return cell; }
+  function render(jobs) {
+    body.textContent = '';
+    jobs.forEach(function (job) {
+      var row = document.createElement('tr');
+      var linkCell = td('');
+      var link = document.createElement('a');
+      link.href = '/queue/' + encodeURIComponent(job.id);
+      link.textContent = job.id;
+      linkCell.appendChild(link);
+      row.appendChild(linkCell);
+      row.appendChild(td(job.state));
+      row.appendChild(td(job.kind));
+      row.appendChild(td(job.created_at || ''));
+      body.appendChild(row);
+    });
+  }
+  function refresh() {
+    fetch('/api/queue').then(function (response) { return response.json(); })
+      .then(render).catch(function () {});
+  }
+  setInterval(refresh, 2000);
+  refresh();
+
+  var form = document.getElementById('queue-form');
+  form.addEventListener('submit', function (event) {
+    event.preventDefault();
+    var data = new FormData(form);
+    var payload = {
+      paper: data.get('paper'), repo: data.get('repo'), recipe: data.get('recipe'),
+      backend: data.get('backend') || 'local', domain: data.get('domain') || 'auto',
+      gpu: data.has('gpu')
+    };
+    if (data.get('limit_minutes')) payload.limit_minutes = Number(data.get('limit_minutes'));
+    if (data.get('out_dir')) payload.out_dir = data.get('out_dir');
+    fetch('/api/queue', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload)
+    }).then(function (response) {
+      if (!response.ok) throw new Error('submit failed');
+      return response.json();
+    }).then(function (job) {
+      window.location = '/queue/' + encodeURIComponent(job.id);
+    }).catch(function (error) {
+      document.getElementById('queue-error').textContent = error.message;
+    });
+  });
+})();
+</script>
+"""
+    body = (
+        f"<p>{len(jobs)} queue job(s) under <code>{_esc(str(queue.root))}</code></p>"
+        "<table><thead><tr><th>Job</th><th>State</th><th>Kind</th><th>Created</th></tr></thead>"
+        f"<tbody id='queue-body'>{rows}</tbody></table>{form}{script}"
+        "<p><a href='/'>Runs</a> · <a href='/tasks'>Tasks</a></p>"
+    )
+    return _page("PaperRepro queue", body)
+
+
+def _queue_detail_page(queue: TaskQueue, job: QueueJob, events: list[dict[str, Any]]) -> str:
+    job_url = json.dumps(f"/api/queue/{job.id}")
+    logs_url = json.dumps(f"/api/queue/{job.id}/logs?tail=200")
+    cancel_url = json.dumps(f"/api/queue/{job.id}/cancel")
+    meta_rows = "".join(
+        f"<tr><th>{_esc(key)}</th><td><code>{_esc(json.dumps(value, ensure_ascii=False, default=str))}</code></td></tr>"
+        for key, value in job.metadata.items()
+    )
+    event_rows = "".join(
+        "<tr>"
+        f"<td>{_esc(event.get('ts', ''))}</td>"
+        f"<td>{_esc(event.get('state', ''))}</td>"
+        f"<td>{_esc(event.get('message', ''))}</td>"
+        "</tr>"
+        for event in events
+    )
+    logs = queue.logs(job.id)
+    script = f"""
+<script>
+(function () {{
+  var jobUrl = {job_url};
+  var logsUrl = {logs_url};
+  var cancelUrl = {cancel_url};
+  var state = document.getElementById('queue-state');
+  var eventBody = document.getElementById('queue-events');
+  var logBox = document.getElementById('queue-logs');
+  function td(text) {{ var cell = document.createElement('td'); cell.textContent = text; return cell; }}
+  function refresh() {{
+    fetch(jobUrl).then(function (response) {{ return response.json(); }})
+      .then(function (job) {{
+        state.textContent = job.state;
+        eventBody.textContent = '';
+        (job.events || []).forEach(function (event) {{
+          var row = document.createElement('tr');
+          row.appendChild(td(event.ts || ''));
+          row.appendChild(td(event.state || ''));
+          row.appendChild(td(event.message || ''));
+          eventBody.appendChild(row);
+        }});
+      }}).catch(function () {{}});
+    fetch(logsUrl)
+      .then(function (response) {{ return response.json(); }})
+      .then(function (data) {{ logBox.textContent = data.logs || ''; }}).catch(function () {{}});
+  }}
+  setInterval(refresh, 2000);
+  refresh();
+  document.getElementById('queue-cancel').addEventListener('click', function () {{
+    fetch(cancelUrl, {{method: 'POST'}})
+      .then(refresh).catch(function () {{}});
+  }});
+}})();
+</script>
+"""
+    body = (
+        f"<p>State: <strong id='queue-state'>{_esc(job.state)}</strong></p>"
+        f"<p>Kind: <code>{_esc(job.kind)}</code> · Created: {_esc(job.created_at)}</p>"
+        f"<button id='queue-cancel' type='button'>Cancel job</button>"
+        f"<h2>Metadata</h2><table><tbody>{meta_rows}</tbody></table>"
+        "<h2>Events</h2>"
+        "<table><thead><tr><th>Time</th><th>State</th><th>Message</th></tr></thead>"
+        f"<tbody id='queue-events'>{event_rows}</tbody></table>"
+        f"<h2>Logs</h2><pre id='queue-logs'>{html.escape(logs, quote=False)}</pre>"
+        f"{script}<p><a href='/queue'>All queue jobs</a></p>"
+    )
+    return _page(f"Queue job {job.id}", body)
+
+
+def _queue_job_payload(queue: TaskQueue, job: QueueJob) -> dict[str, Any]:
+    payload = job.to_dict()
+    payload["events"] = queue.events(job.id)
+    return payload
+
+
+class _QueueServer(ThreadingHTTPServer):
+    def __init__(self, address: Any, handler: Any, queue: TaskQueue) -> None:
+        self.queue = queue
+        super().__init__(address, handler)
+
+    def server_close(self) -> None:
+        try:
+            self.queue.stop()
+        finally:
+            super().server_close()
+
+
 def make_server(root: Path, port: int = 0, host: str = "127.0.0.1") -> ThreadingHTTPServer:
     if host not in {"127.0.0.1", "localhost"}:
         raise ValueError("the web view may only bind to 127.0.0.1 (or localhost)")
     root = Path(root).expanduser().resolve()
+    queue_root = Path(os.environ.get("PAPERREPRO_QUEUE_DIR") or (root / ".queue")).expanduser().resolve()
+    queue = TaskQueue(queue_root)
+    queue.start()
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "PaperReproWeb/1.0"
@@ -358,6 +547,52 @@ def make_server(root: Path, port: int = 0, host: str = "127.0.0.1") -> Threading
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
             self.wfile.write(payload)
+
+        def _send_json(self, payload: Any, status: int = 200) -> None:
+            self._send(
+                json.dumps(payload, ensure_ascii=False, default=str),
+                status=status,
+                content_type="application/json; charset=utf-8",
+            )
+
+        def _job_or_404(self, job_id: str) -> QueueJob | None:
+            if "/" in job_id or "\\" in job_id or not job_id:
+                return None
+            try:
+                return queue.get(job_id)
+            except (KeyError, ValueError, OSError):
+                return None
+
+        def _read_json_body(self) -> dict[str, Any] | None:
+            content_type = self.headers.get("Content-Type", "")
+            if content_type.split(";")[0].strip().lower() != "application/json":
+                self._send("expected application/json", 415)
+                return None
+            length_header = self.headers.get("Content-Length")
+            if length_header is None:
+                self._send("Content-Length required", 411)
+                return None
+            try:
+                length = int(length_header)
+            except ValueError:
+                self._send("invalid Content-Length", 400)
+                return None
+            if length < 0:
+                self._send("invalid Content-Length", 400)
+                return None
+            if length > _MAX_BODY:
+                self._send("request body too large", 413)
+                return None
+            raw = self.rfile.read(length)
+            try:
+                payload = json.loads(raw.decode("utf-8"))
+            except (UnicodeDecodeError, ValueError):
+                self._send("invalid JSON body", 400)
+                return None
+            if not isinstance(payload, dict):
+                self._send("JSON body must be an object", 400)
+                return None
+            return payload
 
         def do_GET(self) -> None:  # noqa: N802 - http.server API
             path = unquote(urlparse(self.path).path)
@@ -374,7 +609,7 @@ def make_server(root: Path, port: int = 0, host: str = "127.0.0.1") -> Threading
                     f"<p>{len(rows)} run(s) under <code>{html.escape(str(root))}</code></p>"
                     "<table><thead><tr><th>Run</th><th>Status</th><th>Metrics</th></tr></thead>"
                     f"<tbody>{items}</tbody></table>"
-                    "<p><a href='/tasks'>Tasks</a> · <a href='/reports'>Reports</a></p>"
+                    "<p><a href='/queue'>Queue</a> · <a href='/tasks'>Tasks</a> · <a href='/reports'>Reports</a></p>"
                 )
                 return self._send(_page("PaperRepro runs", body))
 
@@ -383,6 +618,31 @@ def make_server(root: Path, port: int = 0, host: str = "127.0.0.1") -> Threading
                     json.dumps(index_rows(root), indent=2),
                     content_type="application/json; charset=utf-8",
                 )
+
+            if path == "/api/queue":
+                return self._send_json([job.to_dict() for job in queue.list()])
+
+            if path.startswith("/api/queue/"):
+                remainder = path[len("/api/queue/") :]
+                if remainder.endswith("/logs"):
+                    job_id = remainder[: -len("/logs")].strip("/")
+                    if self._job_or_404(job_id) is None:
+                        return self._send("not found", 404)
+                    query = parse_qs(urlparse(self.path).query)
+                    tail_value = query.get("tail", ["200"])[0]
+                    try:
+                        tail = int(tail_value)
+                    except ValueError:
+                        return self._send("invalid tail", 400)
+                    if tail < 0:
+                        return self._send("invalid tail", 400)
+                    return self._send_json({"job_id": job_id, "logs": queue.logs(job_id, tail=tail)})
+                if "/" in remainder:
+                    return self._send("not found", 404)
+                job = self._job_or_404(remainder)
+                if job is None:
+                    return self._send("not found", 404)
+                return self._send_json(_queue_job_payload(queue, job))
 
             if path.startswith("/api/run/"):
                 name = path[len("/api/run/") :].strip("/")
@@ -421,6 +681,18 @@ def make_server(root: Path, port: int = 0, host: str = "127.0.0.1") -> Threading
                     return self._send("not found", 404)
                 return self._send(_compare_page(name, data))
 
+            if path == "/queue":
+                return self._send(_queue_page(queue))
+
+            if path.startswith("/queue/"):
+                remainder = path[len("/queue/") :]
+                if "/" in remainder:
+                    return self._send("not found", 404)
+                job = self._job_or_404(remainder)
+                if job is None:
+                    return self._send("not found", 404)
+                return self._send(_queue_detail_page(queue, job, queue.events(remainder)))
+
             if path == "/tasks":
                 return self._send(_tasks_page(root))
 
@@ -451,14 +723,92 @@ def make_server(root: Path, port: int = 0, host: str = "127.0.0.1") -> Threading
 
             return self._send("not found", 404)
 
-    return ThreadingHTTPServer((host, port), Handler)
+        def do_POST(self) -> None:  # noqa: N802 - http.server API
+            length_header = self.headers.get("Content-Length")
+            if length_header is not None:
+                try:
+                    length = int(length_header)
+                except ValueError:
+                    return self._send("invalid Content-Length", 400)
+                if length < 0:
+                    return self._send("invalid Content-Length", 400)
+                if length > _MAX_BODY:
+                    return self._send("request body too large", 413)
+            path = unquote(urlparse(self.path).path)
+
+            if path == "/api/queue":
+                payload = self._read_json_body()
+                if payload is None:
+                    return
+                blocked = _BLOCKED_FIELDS.intersection(payload)
+                if blocked:
+                    self._send("command/argv/shell are not allowed: fixed argv only", 400)
+                    return
+                unknown = set(payload) - _SUBMIT_FIELDS
+                if unknown:
+                    self._send("unknown field(s): " + ", ".join(sorted(unknown)), 400)
+                    return
+                missing = [
+                    key
+                    for key in ("paper", "repo", "recipe")
+                    if not isinstance(payload.get(key), str) or not payload[key].strip()
+                ]
+                if missing:
+                    self._send("missing or invalid field(s): " + ", ".join(missing), 400)
+                    return
+
+                kwargs: dict[str, Any] = {
+                    "paper": payload["paper"],
+                    "repo": payload["repo"],
+                    "recipe": payload["recipe"],
+                }
+                for key in ("backend", "domain", "out_dir"):
+                    if key in payload:
+                        if not isinstance(payload[key], str):
+                            self._send(f"{key} must be a string", 400)
+                            return
+                        kwargs[key] = payload[key]
+                if "limit_minutes" in payload:
+                    value = payload["limit_minutes"]
+                    if isinstance(value, bool) or not isinstance(value, int):
+                        self._send("limit_minutes must be an integer", 400)
+                        return
+                    kwargs["limit_minutes"] = value
+                if "gpu" in payload:
+                    if not isinstance(payload["gpu"], bool):
+                        self._send("gpu must be a boolean", 400)
+                        return
+                    kwargs["gpu"] = payload["gpu"]
+
+                try:
+                    job = queue.submit_run(**kwargs)
+                except (ValueError, OSError) as exc:
+                    self._send(str(exc), 400)
+                    return
+                return self._send_json(job.to_dict(), status=201)
+
+            if path.startswith("/api/queue/"):
+                remainder = path[len("/api/queue/") :]
+                if remainder.endswith("/cancel"):
+                    job_id = remainder[: -len("/cancel")].strip("/")
+                    if self._job_or_404(job_id) is None:
+                        return self._send("not found", 404)
+                    try:
+                        job = queue.cancel(job_id)
+                    except (KeyError, ValueError) as exc:
+                        return self._send(str(exc), 404)
+                    return self._send_json(job.to_dict())
+
+            return self._send("not found", 404)
+
+    return _QueueServer((host, port), Handler, queue=queue)
 
 
 def serve(runs_dir: str | Path, port: int = 8765, host: str = "127.0.0.1") -> None:
     server = make_server(Path(runs_dir), port=port, host=host)
     url = f"http://{host}:{server.server_address[1]}/"
     print(f"PaperRepro web view: {url}")
-    print(f"serving {Path(runs_dir).resolve()} (read-only, Ctrl+C to stop)")
+    print(f"serving {Path(runs_dir).resolve()} (Ctrl+C to stop)")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

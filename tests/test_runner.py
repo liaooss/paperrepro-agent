@@ -139,6 +139,65 @@ class TestRunCaseWiring(unittest.TestCase):
             self.assertIn("Static risk findings", assessment.markdown)
             self.assertTrue(assessment.to_dict()["smoke"]["enabled"])
 
+    def test_adapter_metrics_are_read_without_overwriting_log_metrics(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            out = work / "out"
+            out.mkdir()
+            (out / "metrics.json").write_text(
+                json.dumps({"accuracy": 91.3, "f1": 0.1}), encoding="utf-8"
+            )
+            recipe_path = work / "recipe.json"
+            recipe_path.write_text(
+                json.dumps({"name": "demo", "eval_cmd": "true", "metric": "accuracy"}),
+                encoding="utf-8",
+            )
+            fake_run = RunResult(
+                recipe="demo", backend="local", status="ok", metrics={"f1": 0.5}
+            )
+            with mock.patch(
+                "paperrepro.execute.case.run_with_repair", return_value=(fake_run, [], None)
+            ):
+                assessment = run_case(
+                    str(helpers.DEMO_PAPER),
+                    str(helpers.DEMO_REPO),
+                    out,
+                    recipe_path=recipe_path,
+                    domain="computer_vision",
+                )
+            self.assertAlmostEqual(assessment.adapter_metrics["accuracy"], 0.913)
+            self.assertAlmostEqual(assessment.run.metrics["accuracy"], 0.913)
+            self.assertAlmostEqual(assessment.run.metrics["f1"], 0.5)
+            self.assertAlmostEqual(
+                assessment.to_dict()["adapter_metrics"]["accuracy"], 0.913
+            )
+
+    def test_missing_artifacts_are_noted_instead_of_raising(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            out = work / "out"
+            out.mkdir()
+            recipe_path = work / "recipe.json"
+            recipe_path.write_text(
+                json.dumps({"name": "demo", "eval_cmd": "true", "metric": "mae"}),
+                encoding="utf-8",
+            )
+            fake_run = RunResult(recipe="demo", backend="local", status="ok", metrics={})
+            with mock.patch(
+                "paperrepro.execute.case.run_with_repair", return_value=(fake_run, [], None)
+            ):
+                assessment = run_case(
+                    str(helpers.DEMO_PAPER),
+                    str(helpers.DEMO_REPO),
+                    out,
+                    recipe_path=recipe_path,
+                    domain="time_series",
+                )
+            self.assertEqual(assessment.adapter_metrics, {})
+            self.assertTrue(
+                any("no numeric evidence" in note for note in assessment.domain_profile.notes)
+            )
+
 
 class TestAcquisitionSafety(unittest.TestCase):
     def test_pdf_without_pdf_suffix_is_saved_as_pdf(self):

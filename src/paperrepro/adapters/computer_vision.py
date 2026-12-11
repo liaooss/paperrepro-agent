@@ -67,5 +67,45 @@ class ComputerVisionAdapter(DomainAdapter):
         ),
     )
 
+    RESULT_METRICS = {
+        "accuracy": "accuracy",
+        "acc": "accuracy",
+        "top1": "accuracy",
+        "top-1": "accuracy",
+        "top 1": "accuracy",
+        "top-1 accuracy": "accuracy",
+        "f1": "f1",
+        "macro-f1": "f1",
+        "micro-f1": "f1",
+        "macrof1": "f1",
+        "microf1": "f1",
+        "auroc": "auroc",
+        "auc": "auroc",
+        "roc-auc": "auroc",
+        "miou": "miou",
+        "iou": "miou",
+        "mean iou": "miou",
+        "meaniou": "miou",
+        "map": "map",
+        "map@50": "map",
+        "map50": "map",
+        "map@75": "map",
+        "map75": "map",
+        "psnr": "psnr",
+        "ssim": "ssim",
+        "dice": "dice",
+    }
+    RESULT_FILES = (
+        "eval_metrics.json",
+        "cls_metrics.json",
+        "detection_metrics.json",
+        "segmentation_metrics.json",
+        "metrics_*.json",
+        "eval_*.json",
+    )
+    FRACTION_METRICS = DomainAdapter.FRACTION_METRICS | frozenset(
+        {"miou", "map", "ssim", "dice"}
+    )
+
     def identify(self, doc: PaperDoc, scan: RepoScan) -> ExperimentProfile:
         return self._identify(doc, scan)

@@ -140,6 +140,28 @@ class TestOtherCommands(unittest.TestCase):
             self.assertIn("plan: demo", proc.stdout)
             self.assertFalse(out.exists())
 
+    def test_queue_list_is_empty(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = run_cli("queue", "--root", tmp, "list")
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("no jobs", proc.stdout)
+
+    def test_queue_submit_validates_recipe(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = run_cli(
+                "queue",
+                "--root",
+                tmp,
+                "submit",
+                str(helpers.DEMO_PAPER),
+                "--repo",
+                str(helpers.DEMO_REPO),
+                "--recipe",
+                str(Path(tmp) / "missing.json"),
+            )
+            self.assertEqual(proc.returncode, 1)
+            self.assertIn("error", proc.stderr.lower())
+
     def test_batch_reports_each_item(self):
         with tempfile.TemporaryDirectory() as tmp:
             manifest = Path(tmp) / "batch.json"
