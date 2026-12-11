@@ -4,6 +4,32 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.1] - 2026-12-11
+
+Core-engine correctness pass: the executed run now carries the same evidence
+chain as the static assessment, and review steps cannot start an experiment.
+
+### Fixed
+
+- `run` never linked paper claims to repository evidence, so RC17 reported
+  "no code counterpart" even for a claim that had just been reproduced. Claims
+  are now linked before the risk rules run; run reports show the risk findings.
+- Recipe commands ran data preparation before dependency installation, despite
+  the printed plan showing the opposite order.
+- `--plan-only` executed a curated recipe instead of printing the plan.
+  `--auto --plan-only --yes` now also stays a review step.
+- A paper value of `0.913` against a logged `91.3` was compared as `0.913` vs
+  `9130`; both sides now use the same reference-based normalisation.
+- LLM dataset suggestions could cite an evidence ID that was never shown to
+  the model; only IDs present in the prompt are accepted.
+- PDFs served from URLs without a `.pdf` suffix were saved as HTML and failed
+  to parse; content sniffing now decides the suffix.
+- GitHub tarball fallback now rejects absolute paths, `..` traversal and link
+  members before extraction.
+- `assess` no longer leaves a temporary directory behind for each downloaded
+  paper.
+- 8 tests (212 total).
+
 ## [0.10.0] - 2026-11-22
 
 Phase 4 surfaces: an agent can read the evidence, a human can browse it.

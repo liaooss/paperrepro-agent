@@ -30,6 +30,12 @@ class TestCompare(unittest.TestCase):
         self.assertEqual(outcomes[0].status, "MATCH")
         self.assertAlmostEqual(outcomes[0].delta, 0.0, places=2)
 
+    def test_fraction_in_paper_and_points_in_log(self):
+        outcomes = compare_claims([_claim(value="0.913")], {"accuracy": 91.3}, tolerance_abs=0.5)
+        self.assertEqual(outcomes[0].status, "MATCH")
+        self.assertAlmostEqual(outcomes[0].measured, 91.3, places=2)
+        self.assertAlmostEqual(outcomes[0].delta, 0.0, places=2)
+
     def test_close(self):
         outcomes = compare_claims(
             [_claim()], {"accuracy": 0.910}, tolerance_abs=0.2, tolerance_rel=0.0

@@ -117,6 +117,48 @@ class TestOtherCommands(unittest.TestCase):
         self.assertEqual(proc.returncode, 0)
         self.assertIn("assess", proc.stdout)
 
+    def test_plan_only_with_recipe_does_not_execute(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            recipe = Path(tmp) / "recipe.json"
+            recipe.write_text(
+                json.dumps({"name": "demo", "eval_cmd": "{python} -c \"print(1)\""}),
+                encoding="utf-8",
+            )
+            out = Path(tmp) / "out"
+            proc = run_cli(
+                "run",
+                str(helpers.DEMO_PAPER),
+                "--repo",
+                str(helpers.DEMO_REPO),
+                "--recipe",
+                str(recipe),
+                "--plan-only",
+                "--out",
+                str(out),
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("plan: demo", proc.stdout)
+            self.assertFalse(out.exists())
+
+    def test_plan_only_with_auto_and_yes_does_not_execute(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "out"
+            proc = run_cli(
+                "run",
+                str(helpers.DEMO_PAPER),
+                "--repo",
+                str(helpers.DEMO_REPO),
+                "--auto",
+                "--plan-only",
+                "--yes",
+                "--out",
+                str(out),
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("plan:", proc.stdout)
+            self.assertFalse((out / "results.json").exists())
+            self.assertFalse((out / "artifacts").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

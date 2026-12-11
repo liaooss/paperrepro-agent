@@ -10,10 +10,11 @@ from .version import __version__
 from .api import assess
 from .config import Settings
 from .execute.case import run_case
-from .execute.recipe import RecipeError
+from .execute.recipe import RecipeError, load_recipe
 from .execute.report import render_run_console
 from .ingest.paper import IngestError
 from .plan import PlanError
+from .plan.infer import describe as describe_plan
 from .risk.rules import RULES
 from .verdict.report import render_console
 
@@ -132,6 +133,11 @@ def cmd_run(args: argparse.Namespace) -> int:
     stem = Path(args.recipe).stem if args.recipe else "auto"
     out = args.out or f"runs/{stem}"
     try:
+        if args.plan_only and args.recipe:
+            # A curated recipe is already a plan: showing it must never start
+            # the container build or the evaluation.
+            print(describe_plan(load_recipe(args.recipe)))
+            return 0
         assessment = run_case(
             paper=args.paper,
             repo=args.repo,
@@ -141,7 +147,8 @@ def cmd_run(args: argparse.Namespace) -> int:
             limit_minutes=args.limit_minutes,
             gpu=args.gpu,
             auto=args.auto,
-            confirmed=args.yes,
+            # --plan-only is a review step even when --yes was also given.
+            confirmed=args.yes and not args.plan_only,
             repair=not args.no_repair,
         )
     except PlanError as exc:

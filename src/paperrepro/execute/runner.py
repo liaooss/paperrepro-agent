@@ -169,17 +169,18 @@ def execute_recipe(
         for r in backend.prepare():
             result.commands.append(r)
 
-        for idx, cmd in enumerate(recipe.data, start=1):
-            r = step(cmd, f"{idx:02d}-data")
-            if not r.ok:
-                break
-        else:
-            for idx, cmd in enumerate(recipe.install, start=1):
-                r = step(cmd, f"{idx:02d}-install")
+        def run_group(commands: list[str], label: str) -> bool:
+            for idx, cmd in enumerate(commands, start=1):
+                r = step(cmd, f"{idx:02d}-{label}")
                 if not r.ok:
-                    break
-            else:
-                r = step(recipe.eval_cmd, "99-eval", env=recipe.env or None)
+                    return False
+            return True
+
+        # Install before data: a download/preparation script may import a
+        # dependency declared by the release. The plan printed to the user has
+        # always shown this order.
+        if run_group(recipe.install, "install") and run_group(recipe.data, "data"):
+            step(recipe.eval_cmd, "99-eval", env=recipe.env or None)
     except BackendError as exc:
         # Preparation can fail after construction (no daemon, no interpreter).
         # That is a status, not a traceback.

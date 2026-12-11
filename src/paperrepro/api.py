@@ -46,15 +46,11 @@ class Assessment:
         return paths
 
 
-def _fetch_paper(url: str) -> str:
+def _fetch_paper(url: str, dest: Path) -> Path:
     """Download a paper URL once, so ``assess`` accepts the same inputs as ``run``."""
-    import tempfile
-    from pathlib import Path
-
     from .execute.case import fetch_paper
 
-    target = Path(tempfile.mkdtemp(prefix="paperrepro-paper-"))
-    return str(fetch_paper(url, target))
+    return fetch_paper(url, dest)
 
 
 def _facts(sc: Scorecard) -> str:
@@ -95,8 +91,15 @@ def assess(
     """
     settings = settings or Settings.from_env()
     if str(paper).startswith(("http://", "https://")):
-        paper = _fetch_paper(str(paper))
-    doc = load_paper(paper)
+        # The paper is fully parsed into memory; keep the download only for
+        # that call instead of leaking a temp directory per assessment.
+        import tempfile
+
+        with tempfile.TemporaryDirectory(prefix="paperrepro-paper-") as tmp:
+            paper = _fetch_paper(str(paper), Path(tmp))
+            doc = load_paper(paper)
+    else:
+        doc = load_paper(paper)
     scan = scan_repo(repo, settings)
     claims = extract_claims(doc)
 

@@ -10,13 +10,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from ..align import link_claims
 from ..audit import audit_parameters
 from ..extract import extract_claims
 from ..ingest import load_paper, scan_repo
-from ..models import Claim, Evidence, Finding, PaperDoc, RepoScan
+from ..models import Claim, Evidence, Finding, PaperDoc, RepoScan, SmokeReport
 from ..plan import PlanError, infer_recipe
 from ..plan.infer import describe as describe_plan
 from ..risk import run_rules
+from ..smoke import run_smoke
 from ..textutil import metric_canonical
 from .compare import ClaimOutcome, compare_claims, summarise_outcomes
 from .recipe import Recipe, load_recipe
@@ -47,6 +49,7 @@ class RunAssessment:
     original_failure: str = ""
     seed_summary: SeedSummary | None = None
     recommendation: Recommendation | None = None
+    smoke: SmokeReport | None = None
     status: str = "INSUFFICIENT_EVIDENCE"
     status_reason: str = ""
     plan: str = ""
@@ -68,6 +71,7 @@ class RunAssessment:
             "repairs": [r.to_dict() for r in self.repairs],
             "original_failure": self.original_failure,
             "seeds": self.seed_summary.to_dict() if self.seed_summary else None,
+            "smoke": self.smoke.to_dict() if self.smoke else None,
             "recommendation": self.recommendation.to_dict() if self.recommendation else None,
             "outcomes": [o.to_dict() for o in self.outcomes],
             "outcome_summary": summarise_outcomes(self.outcomes),
@@ -88,12 +92,29 @@ class RunAssessment:
 def fetch_paper(url: str, dest: Path) -> Path:
     """Download a paper (PDF, HTML or .tex) and return the local path."""
     dest.mkdir(parents=True, exist_ok=True)
-    suffix = ".pdf" if url.lower().endswith(".pdf") else ".html"
-    target = dest / ("paper" + suffix)
     request = urllib.request.Request(url, headers={"User-Agent": "paperrepro/0.2"})
     with urllib.request.urlopen(request, timeout=120) as resp:
-        target.write_bytes(resp.read())
+        payload = resp.read()
+        content_type = resp.headers.get("Content-Type", "").lower()
+    # Many arXiv mirrors serve a PDF from a URL without a .pdf suffix, and the
+    # suffix is what the parser dispatches on. Trust the bytes first.
+    suffix = ".pdf" if payload.startswith(b"%PDF-") or "pdf" in content_type else ".html"
+    target = dest / ("paper" + suffix)
+    target.write_bytes(payload)
     return target
+
+
+def _safe_extract(tar, dest: Path) -> None:
+    """Reject tar members that would write outside ``dest`` or create links."""
+    root = dest.resolve()
+    for member in tar.getmembers():
+        name = Path(member.name)
+        target = (root / name).resolve()
+        if name.is_absolute() or not target.is_relative_to(root):
+            raise RuntimeError(f"unsafe path in archive: {member.name}")
+        if member.issym() or member.islnk():
+            raise RuntimeError(f"link member in archive: {member.name}")
+    tar.extractall(dest)
 
 
 def clone_repo(url: str, dest: Path) -> Path:
@@ -138,7 +159,7 @@ def clone_repo(url: str, dest: Path) -> Path:
             archive = dest.with_suffix(".tar.gz")
             archive.write_bytes(payload)
             with tarfile.open(archive) as tar:
-                tar.extractall(dest.parent)
+                _safe_extract(tar, dest.parent)
             extracted = [p for p in dest.parent.iterdir() if p.is_dir() and p.name.startswith(repo)]
             if not extracted:
                 raise RuntimeError("tarball did not contain the expected directory")
@@ -260,6 +281,12 @@ def run_case(
         raise PlanError("nothing to run: pass --recipe FILE, or --auto to infer a plan")
 
     claims = _with_target(claims, recipe)
+    # The execution path used to leave every claim at level X, which made RC17
+    # report "no code counterpart" even for a run that had just matched the
+    # claim. Link the paper claims to the same repository evidence the static
+    # assessment uses; the real run remains the stronger evidence.
+    smoke = run_smoke(scan)
+    link_claims(claims, scan, smoke)
     recipe = _prepare_harness(recipe, repo_path)
 
     seed_summary: SeedSummary | None = None
@@ -321,6 +348,7 @@ def run_case(
         original_failure=(original.failure if original else ""),
         seed_summary=seed_summary,
         recommendation=recommendation,
+        smoke=smoke,
         status=status,
         status_reason=status_reason,
         plan=plan,

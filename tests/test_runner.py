@@ -1,12 +1,17 @@
 """Execution runner: command recording and failure classification."""
 
+import io
+import json
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import helpers
+from paperrepro.execute.case import _safe_extract, fetch_paper, run_case
 from paperrepro.execute.recipe import Recipe
-from paperrepro.execute.runner import classify_failure, execute_recipe
+from paperrepro.execute.runner import RunResult, classify_failure, execute_recipe
 
 
 class TestClassification(unittest.TestCase):
@@ -84,6 +89,90 @@ class TestExecute(unittest.TestCase):
         run = execute_recipe(recipe, work, work / "out", backend_name="kubernetes")
         self.assertEqual(run.status, "error")
         self.assertEqual(run.failure, "BACKEND_UNAVAILABLE")
+
+    def test_install_runs_before_data(self):
+        work = self._workdir()
+        recipe = Recipe.from_dict(
+            {
+                "name": "order",
+                "install": ['{python} -c "print(1)"'],
+                "data": ['{python} -c "print(2)"'],
+                "eval_cmd": '{python} -c "print(\'accuracy: 0.913\')"',
+                "metric": "accuracy",
+                "metric_regex": r"accuracy:\s*(?P<value>\d+\.\d+)",
+                "timeout_minutes": 5,
+            }
+        )
+        run = execute_recipe(recipe, work, work / "out", backend_name="local")
+        self.assertEqual(run.status, "ok", run.failure_detail)
+        labels = [Path(c.log_path).name for c in run.commands]
+        self.assertLess(labels.index("01-install.log"), labels.index("01-data.log"))
+        self.assertLess(labels.index("01-data.log"), labels.index("99-eval.log"))
+
+
+class TestRunCaseWiring(unittest.TestCase):
+    def test_executed_claims_are_linked_to_repository_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            recipe_path = work / "recipe.json"
+            recipe_path.write_text(
+                json.dumps({"name": "demo", "eval_cmd": "true", "metric": "accuracy"}),
+                encoding="utf-8",
+            )
+            fake_run = RunResult(
+                recipe="demo", backend="local", status="ok", metrics={"accuracy": 72.3}
+            )
+            with mock.patch(
+                "paperrepro.execute.case.run_with_repair", return_value=(fake_run, [], None)
+            ):
+                assessment = run_case(
+                    str(helpers.DEMO_PAPER),
+                    str(helpers.DEMO_REPO),
+                    work / "out",
+                    recipe_path=recipe_path,
+                )
+
+            levels = {claim.id: claim.level for claim in assessment.claims}
+            self.assertEqual(levels["C01"], "E2")
+            rc17 = [f.detail for f in assessment.findings if f.rule_id == "RC17"]
+            self.assertFalse(any("C01" in detail for detail in rc17))
+            self.assertIn("Static risk findings", assessment.markdown)
+            self.assertTrue(assessment.to_dict()["smoke"]["enabled"])
+
+
+class TestAcquisitionSafety(unittest.TestCase):
+    def test_pdf_without_pdf_suffix_is_saved_as_pdf(self):
+        class Response(io.BytesIO):
+            headers = {"Content-Type": "application/pdf"}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            with mock.patch(
+                "paperrepro.execute.case.urllib.request.urlopen",
+                return_value=Response(b"%PDF-1.7\n%fake"),
+            ):
+                path = fetch_paper("https://example.org/paper?id=123", dest)
+            self.assertEqual(path.name, "paper.pdf")
+            self.assertTrue(path.read_bytes().startswith(b"%PDF-"))
+
+    def test_tar_member_outside_destination_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "bad.tar"
+            payload = b"escaped"
+            with tarfile.open(archive, "w") as tar:
+                info = tarfile.TarInfo("../escape.txt")
+                info.size = len(payload)
+                tar.addfile(info, io.BytesIO(payload))
+            with tarfile.open(archive) as tar:
+                with self.assertRaises(RuntimeError):
+                    _safe_extract(tar, Path(tmp) / "out")
+            self.assertFalse((Path(tmp) / "escape.txt").exists())
 
 
 if __name__ == "__main__":

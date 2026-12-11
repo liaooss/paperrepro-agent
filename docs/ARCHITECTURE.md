@@ -179,6 +179,12 @@ repaired attempt.
 |---|---|---|
 | Claim extraction | tables need a metric column; GLUE-style tables fall back to a declared `target` | parse captions and column groups |
 | Planning | only conventional README/entry-point layouts | LLM-assisted plan with human confirmation |
-| Audit precision | only 6 parameter families, code side limited to config-like files | broader parameter vocabulary, AST-based defaults |
-| Failure repair | classified, not repaired | bounded repair loop (Phase 2) |
-| Multi-seed | single run | Phase 3 |
+| Audit precision | 10 parameter families, code side limited to config-like files | AST-based defaults in entry-point scripts |
+| Failure repair | `unpin` and `mkdir` only; all other kinds remain diagnostic | API-rename repair with an explicit symbol map |
+| Static smoke | `--smoke` compiles sources and checks manifests; it does not execute the paper | never describe smoke as reproduction |
+
+Execution order and review are explicit invariants: dependencies are installed
+before data preparation, and `--plan-only` never starts a container build or an
+evaluation, even when `--yes` is also present. The `run` path links claims to
+repository evidence before risk rules, so RC17 cannot report "no code
+counterpart" for a claim that the run just measured.

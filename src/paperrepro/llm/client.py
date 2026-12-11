@@ -127,7 +127,8 @@ class LLMClient:
         """Fill a missing dataset only when the model cites evidence we gave it."""
         if not self.available or claim.dataset:
             return ""
-        evidence = "\n".join(f"- [{e.ref}] {e.text}" for e in claim.evidence[:3])
+        shown = claim.evidence[:3]
+        evidence = "\n".join(f"- [{e.ref}] {e.text}" for e in shown)
         data = self._chat_json(
             _DATASET_PROMPT.format(
                 metric=claim.raw_metric, value=claim.value, header=claim.raw_metric, evidence=evidence
@@ -140,8 +141,11 @@ class LLMClient:
         cited = str(data.get("evidence_id", "")).strip()
         if not dataset or not cited:
             return ""
-        # Accept only if the model cited evidence it was actually shown.
-        if cited not in evidence_ids:
+        # Accept only if the model cited evidence it was actually shown. The
+        # caller may allow more refs than the prompt contains, so the prompt is
+        # the authority here.
+        shown_ids = {e.ref for e in shown}
+        if cited not in evidence_ids or cited not in shown_ids:
             return ""
         return dataset[:60]
 

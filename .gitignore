@@ -18,5 +18,10 @@ reproduction-assessment/
 .DS_Store
 Thumbs.db
 .scratch/
+.idea/
+paperrepro-agent/
+paperrepro-paper-*/
+paperrepro-test-*/
+tmp*/
 
 runs/

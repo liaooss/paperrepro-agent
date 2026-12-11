@@ -46,6 +46,29 @@ class TestDegradation(unittest.TestCase):
         client = LLMClient(Settings(llm_api_key="", llm_model=""))
         self.assertEqual(client.suggest_dataset(FakeClaim(), set()), "")
 
+    def test_suggest_dataset_rejects_unshown_evidence(self):
+        class FakeEvidence:
+            def __init__(self, ref: str):
+                self.ref = ref
+                self.text = "accuracy on the benchmark"
+
+        class FakeClaim:
+            dataset = ""
+            raw_metric = "accuracy"
+            value = "1.0"
+            evidence = [FakeEvidence(f"E{i}") for i in range(4)]
+
+        client = LLMClient(Settings(llm_api_key="k", llm_model="m"))
+        allowed = {e.ref for e in FakeClaim.evidence}
+        with mock.patch.object(
+            client, "_chat_json", return_value={"dataset": "SST-2", "evidence_id": "E4"}
+        ):
+            self.assertEqual(client.suggest_dataset(FakeClaim(), allowed), "")
+        with mock.patch.object(
+            client, "_chat_json", return_value={"dataset": "SST-2", "evidence_id": "E1"}
+        ):
+            self.assertEqual(client.suggest_dataset(FakeClaim(), allowed), "SST-2")
+
 
 class TestJsonParsing(unittest.TestCase):
     def test_plain_object(self):

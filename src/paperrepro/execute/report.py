@@ -102,6 +102,14 @@ def render_run_markdown(assessment: "RunAssessment") -> str:
             )
         add("")
 
+    findings = getattr(assessment, "findings", []) or []
+    if findings:
+        add("## Static risk findings")
+        add("")
+        for finding in findings:
+            add(f"- **{finding.rule_id} ({finding.severity})** {finding.title}: {finding.detail}")
+        add("")
+
     audit = getattr(assessment, "audit", []) or []
     if audit:
         add("## Consistency audit — paper versus code")

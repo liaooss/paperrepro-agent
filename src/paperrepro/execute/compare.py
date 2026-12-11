@@ -97,7 +97,9 @@ def compare_claims(
             continue
 
         paper_pts = to_points(paper_val, paper_val)
-        measured_pts = to_points(measured, paper_val) if paper_val > 1.5 else measured * 100.0
+        # Use the same reference-based normalisation in both directions: a
+        # paper that writes 0.913 and a script that prints 91.3 must agree.
+        measured_pts = to_points(measured, paper_val)
         delta = measured_pts - paper_pts
         abs_delta = abs(delta)
         rel = abs_delta / max(abs(paper_pts), 1e-9)

@@ -1,6 +1,16 @@
 # Roadmap
 
-Status as of 2026-11-19. Phases follow `docs/PROJECT_PLAN.md`.
+Status as of 2026-12-11. Phases follow `docs/PROJECT_PLAN.md`.
+
+## 0.10.1 - core-engine correctness pass (done)
+
+- Claim linking is shared by `assess` and `run`; RC17 no longer fires against
+  a claim that the execution just matched.
+- Install now precedes data preparation; `--plan-only` is a review step for
+  both curated and inferred recipes.
+- Metric comparison normalises fraction/point units in both directions.
+- Input acquisition rejects tar traversal; PDF detection reads the payload;
+  LLM dataset suggestions must cite evidence shown in the prompt.
 
 ## Phase 1 - core reproduction engine (in progress)
 

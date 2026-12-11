@@ -20,7 +20,7 @@ time      0.6 min   disk 1.7 GB
 advice    use as a baseline
 ```
 
-当前版本 **0.10.0**，204 个测试，CI 全绿。
+当前版本 **0.10.1**，212 个测试，CI 全绿。
 
 ---
 
