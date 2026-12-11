@@ -16,6 +16,9 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ..diagnosis.classifier import Diagnosis, classify
+from ..diagnosis.repairs import propose_api_rename, validate_patch
+from ..diagnosis.root_cause import find_root_cause
 from .recipe import Recipe
 from .runner import RunResult, execute_recipe
 
@@ -23,8 +26,9 @@ __all__ = ["RepairAction", "RepairPolicy", "plan_repair", "run_with_repair", "MA
 
 MAX_ATTEMPTS = 2
 
-# Only failures that are about the environment or a missing directory.
-_REPAIRABLE = {"ENV_CONFLICT", "COMMAND_FAILED"}
+# Only failures about the environment, a missing directory or a reviewed API
+# relocation. Model, loss and training-parameter changes are never repairable.
+_REPAIRABLE = {"ENV_CONFLICT", "COMMAND_FAILED", "API_RENAME"}
 
 _NO_MATCHING = re.compile(r"No matching distribution found for ([A-Za-z0-9_.\-]+)==([^\s;]+)")
 _MISSING_PATH = re.compile(
@@ -40,6 +44,7 @@ class RepairPolicy:
     max_attempts: int = MAX_ATTEMPTS
     allow_unpin: bool = True
     allow_mkdir: bool = True
+    allow_api_rename: bool = True
 
 
 @dataclass
@@ -132,14 +137,51 @@ def _mkdir(workdir: Path, missing: str, patch_dir: Path) -> RepairAction | None:
     )
 
 
+def _failure_text(run: RunResult) -> str:
+    return "\n".join(c.tail(8000) for c in run.commands)
+
+
 def plan_repair(run: RunResult, workdir: Path, policy: RepairPolicy, patch_dir: Path) -> RepairAction | None:
     """Decide the single next repair, or ``None`` when nothing safe applies."""
     if not policy.enabled or run.status == "ok":
         return None
+    text = _failure_text(run)
+
+    # A runner-assigned kind is authoritative; only COMMAND_FAILED invites a
+    # closer look at the log for the new import-time categories.
+    if run.failure and run.failure not in {"COMMAND_FAILED", "API_RENAME"}:
+        diagnosis = Diagnosis(run.failure, "", text, "")
+    elif text:
+        diagnosis = classify(text)
+    elif run.failure == "API_RENAME":
+        diagnosis = Diagnosis("API_RENAME", "", "", "api_rename")
+    else:
+        diagnosis = Diagnosis("COMMAND_FAILED", "", "", "manual_review")
+
+    if diagnosis.kind == "API_RENAME":
+        if not policy.allow_api_rename:
+            return None
+        root = find_root_cause(text, workdir)
+        if root.kind != "API_RENAME":
+            return None
+        patch = propose_api_rename(workdir, root, patch_dir=patch_dir)
+        if patch is None or not validate_patch(workdir, patch):
+            return None
+        try:
+            (workdir / patch.path).write_text(patch.new_text, encoding="utf-8")
+        except OSError:
+            return None
+        return RepairAction(
+            attempt=0,
+            failure="API_RENAME",
+            strategy="api_rename",
+            detail=patch.reason,
+            patch_path=patch.patch_path,
+            backup_path=patch.backup_path,
+        )
+
     if run.failure not in _REPAIRABLE:
         return None
-
-    text = "\n".join(c.tail(8000) for c in run.commands)
 
     if run.failure == "ENV_CONFLICT" and policy.allow_unpin:
         match = _NO_MATCHING.search(text)

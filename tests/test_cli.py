@@ -140,6 +140,17 @@ class TestOtherCommands(unittest.TestCase):
             self.assertIn("plan: demo", proc.stdout)
             self.assertFalse(out.exists())
 
+    def test_batch_reports_each_item(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = Path(tmp) / "batch.json"
+            manifest.write_text(json.dumps([{"name": "broken"}]), encoding="utf-8")
+            out = Path(tmp) / "batch-out"
+            proc = run_cli("batch", str(manifest), "--out-root", str(out))
+            self.assertEqual(proc.returncode, 3)
+            payload = json.loads((out / "batch_results.json").read_text(encoding="utf-8"))
+            self.assertEqual(payload[0]["name"], "broken")
+            self.assertEqual(payload[0]["status"], "FAILED")
+
     def test_plan_only_with_auto_and_yes_does_not_execute(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "out"

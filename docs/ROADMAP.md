@@ -2,79 +2,77 @@
 
 Status as of 2026-12-11. Phases follow `docs/PROJECT_PLAN.md`.
 
-## 0.10.1 - core-engine correctness pass (done)
+## 0.11.0 - V2/V3 capability pass (done)
 
-- Claim linking is shared by `assess` and `run`; RC17 no longer fires against
-  a claim that the execution just matched.
-- Install now precedes data preparation; `--plan-only` is a review step for
-  both curated and inferred recipes.
-- Metric comparison normalises fraction/point units in both directions.
-- Input acquisition rejects tar traversal; PDF detection reads the payload;
-  LLM dataset suggestions must cite evidence shown in the prompt.
+- Autonomous orchestration: durable tasks, 12 explicit states, event log,
+  pause/resume, bounded retries, diagnosis-aware `BLOCKED` routing.
+- Failure diagnosis: extended taxonomy plus a reviewed symbol map for
+  conservative `API_RENAME` patches; patches, backups and diffs are retained,
+  and model/training logic is never auto-modified.
+- Domain adapters: CV, NLP, time series, graph learning and scientific ML,
+  behind one `DomainAdapter` interface. Adapters only annotate recipes with
+  sourced metadata and never invent commands.
+- Research evaluation: six independent dimensions, five reproduction states,
+  four recommendation levels, deterministic evidence-based scoring.
+- CLI: `batch`, `adapters`, `tasks`, `task`, `run --orchestrated`.
+- MCP: task/evaluation/adapter/plan read tools; opt-in `start_run` with
+  explicit confirmation and no shell execution.
+- Web: task pages, comparison charts from `results.json`, report centre,
+  path-checked localhost-only serving.
+- Audit: `argparse`/function defaults are read from entry points; config files
+  stay authoritative.
 
-## Phase 1 - core reproduction engine (in progress)
+## Phase 1 - core reproduction engine (done)
 
 | Item | Status |
 |---|---|
 | Paper ingest (LaTeX, Markdown, HTML, PDF via extra) | done |
 | Claim ledger with paper locations | done |
 | Repository scan and 17 static rules | done |
-| Recipe format and three backends | done; docker verified on the DistilBERT case (same metric as venv) |
+| Recipe format and three backends | done; Docker verified on DistilBERT/SST-2 |
 | Command recording, failure taxonomy | done |
-| Metric extraction and comparison | done |
+| Metric extraction and comparison | done, with fraction/point normalisation |
 | Five-state reproduction status | done |
-| Consistency audit (paper vs code) | first version, 6 parameter families |
-| Report: Markdown + JSON + artifacts | done |
-| Case that reproduces (DistilBERT / SST-2) | **done** |
-| Case that fails honestly (MIMIC-III / ENV_CONFLICT) | **done** |
+| Consistency audit (paper vs code) | 10 families + AST defaults |
+| Report: Markdown + JSON + evaluation + artifacts | done |
+| Case that reproduces (DistilBERT / SST-2) | done |
+| Case that fails honestly (MIMIC-III / ENV_CONFLICT) | done |
 | Automatic plan inference | works on conventional repositories, refuses otherwise |
-| BLOCKED path exercised by a real case (missing weights at runtime) | not yet - only unit tested |
+| BLOCKED path exercised by a real case | partial: orchestrator routes it; real missing-weights case still to commit |
 
-**Exit criterion:** two real cases, one success and one honest failure, both
-committed with artifacts. One of the two must run from an inferred plan.
+## Phase 2 - autonomous planning and repair (done)
 
-## Phase 2 - autonomous planning and repair
+- Config-driven plan inference with config/entry-point pairing.
+- Bounded repair for dead pins, missing directories and known API renames;
+  each attempt is separate, patched, backed up, validated and restored.
+- Orchestrator handles pause/resume/retry and stops on author-dependent blockers.
+- `batch` executes multiple (paper, repo) pairs from one manifest.
 
-- **Done:** config-driven plan inference - an entry point that takes
-  `--config` is paired with the config the release ships, and beats the bare
-  `run.py` candidate.
-- **Done:** bounded repair for `ENV_CONFLICT` dead pins and missing directories;
-  each attempt is a separate run, each edit kept as a patch and a backup, and
-  the checkout is restored afterwards.
-- **Done:** the report labels repaired numbers as coming from the repaired
-  attempt, never as the original.
-- **Next:** API-rename repair (`cannot import name X from Y`), which needs a
-  symbol map and is not safe to guess yet.
+## Phase 3 - evaluation system (done)
 
-## Phase 3 - evaluation system
+- Multi-seed execution with mean, standard deviation and spread warning.
+- Ten-family consistency audit including split and normalisation constants.
+- Baseline viability plus a separate six-dimension research-reference evaluation.
+- Explicit principle: reproducibility and academic value are separate judgements.
 
-- **Done:** multi-seed execution. `recipe.seeds` repeats the evaluation and
-  the report shows mean, standard deviation, per-seed values, and whether the
-  spread is small relative to the tolerance.
-- **Done:** consistency audit covers ten families, including cropping/resize
-  size, metric averaging (macro vs micro F1), dataset split, and per-channel
-  normalisation constants.
-- **Done:** the report ends with an explicit recommendation - `USE`,
-  `USE_WITH_CONDITIONS`, `DO_NOT_USE` or `CANNOT_ASSESS` - plus the conditions
-  attached to it and the machine-hours of keeping the baseline in a comparison
-  table.
+## Phase 4 - surfaces (enhanced)
 
-## Phase 4 - surfaces (done, first version)
+- CLI: assess, run, batch, rules, tasks, task, adapters, mcp, web, version.
+- MCP: default read-only; execution requires `PAPERREPRO_MCP_ALLOW_EXECUTE=1`
+  plus confirmation and an existing recipe.
+- Web: localhost-only views for runs, tasks, comparison charts and reports.
 
-- **Done:** MCP server over stdio with `assess_paper`, `list_runs`, `get_run`,
-  `get_report`. Execution is intentionally not exposed.
-- **Done:** read-only web view: run index, rendered report, `/api/runs`,
-  path-checked and bound to `127.0.0.1`.
-- **Next:** a task/queue surface, live logs, and a comparison chart.
+## Phase 5 - domains (framework done, case coverage open)
 
-## Phase 5 - domains
+Five adapters exist and are tested structurally. A domain is not claimed as
+validated until a real paper with committed raw logs reproduces through that
+adapter. Currently committed real cases are DistilBERT/SST-2 (NLP) and
+MIMIC-III (honest failure). The next work is one committed case each for
+time series, graph learning and scientific ML.
 
-One adapter per vertical, each with a real case before the adapter counts as
-done: time series anomaly detection, CV classification, GNN node classification,
-NLP classification, scientific ML regression.
+## Phase 6 - release (ongoing)
 
-## Phase 6 - release
-
-- Benchmark of 20 releases with human labels, published with the tool.
-- Packaging, install guide, contribution guide, issue templates.
-- A published precision/recall figure for the verdict itself.
+- Packaging, install guide, contribution guide and issue templates are in place.
+- Remaining: a 20-release benchmark with human labels and a published
+  precision/recall figure for the verdict itself. These are measurements, not
+  code features, and are not claimed as complete.

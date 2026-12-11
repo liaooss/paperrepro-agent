@@ -11,7 +11,24 @@ The public entry point is :func:`assess`; the command line wrapper lives in
 
 from __future__ import annotations
 
+from .adapters import detect_domain, get_adapter, list_adapters
 from .api import Assessment, assess
+from .diagnosis import classify
+from .evaluation import evaluate, render_evaluation_markdown
+from .orchestrator import Orchestrator, TaskStore, TaskStatus
 from .version import __version__
 
-__all__ = ["Assessment", "assess", "__version__"]
+__all__ = [
+    "Assessment",
+    "Orchestrator",
+    "TaskStatus",
+    "TaskStore",
+    "assess",
+    "classify",
+    "detect_domain",
+    "evaluate",
+    "get_adapter",
+    "list_adapters",
+    "render_evaluation_markdown",
+    "__version__",
+]

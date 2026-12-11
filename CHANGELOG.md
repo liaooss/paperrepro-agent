@@ -4,6 +4,42 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.0] - 2026-12-11
+
+V2/V3 capabilities: autonomous orchestration, conservative domain adapters,
+expandable diagnosis and a unified research-reference evaluation.
+
+### Added
+
+- `orchestrator/`: durable tasks with 12 explicit states, an event log,
+  pause/resume, bounded retries and diagnosis-aware routing of external
+  dependency failures to `BLOCKED`.
+- `diagnosis/`: failure classification extended with `API_RENAME`,
+  `SYNTAX_ERROR` and `MISSING_MODULE`; an explicit, reviewed symbol map drives
+  conservative `api_rename` patches with backup, diff and compile validation.
+  Model and training logic remain off-limits to automatic repair.
+- `adapters/`: one evidence-grounded `DomainAdapter` interface plus five
+  adapters (CV, NLP, time series, graph learning, scientific ML). Adapters
+  annotate recipes with sourced metadata and never invent commands.
+- `evaluation/`: deterministic six-dimensional research-reference evaluation
+  with five reproduction states and four recommendation levels; reproducibility
+  and academic value are scored independently.
+- CLI: `batch` from a JSON manifest, `adapters`, `tasks`, `task`, and
+  `run --orchestrated/--domain/--task-store/--max-retries`.
+- MCP: read-only task/evaluation/adapter/plan tools and an opt-in `start_run`
+  tool (`PAPERREPRO_MCP_ALLOW_EXECUTE=1`, explicit confirmation, no shell).
+- Web: task monitoring, comparison charts from `results.json`, report centre
+  and escaped, path-checked file serving on localhost only.
+- AST-based audit now reads `argparse` and function defaults from entry points;
+  config files remain authoritative.
+- 72 tests (284 total).
+
+### Notes
+
+- Domain adapters are structural and conservative. They do not claim that a
+  real paper has been reproduced in every domain; that still requires a
+  committed case with raw logs under `examples/cases/`.
+
 ## [0.10.1] - 2026-12-11
 
 Core-engine correctness pass: the executed run now carries the same evidence

@@ -10,8 +10,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from ..adapters import detect_domain, get_adapter, list_adapters
 from ..align import link_claims
 from ..audit import audit_parameters
+from ..evaluation import evaluate as evaluate_research
+from ..evaluation import render_evaluation_markdown
 from ..extract import extract_claims
 from ..ingest import load_paper, scan_repo
 from ..models import Claim, Evidence, Finding, PaperDoc, RepoScan, SmokeReport
@@ -50,6 +53,8 @@ class RunAssessment:
     seed_summary: SeedSummary | None = None
     recommendation: Recommendation | None = None
     smoke: SmokeReport | None = None
+    domain_profile: Any = None
+    evaluation: Any = None
     status: str = "INSUFFICIENT_EVIDENCE"
     status_reason: str = ""
     plan: str = ""
@@ -72,6 +77,16 @@ class RunAssessment:
             "original_failure": self.original_failure,
             "seeds": self.seed_summary.to_dict() if self.seed_summary else None,
             "smoke": self.smoke.to_dict() if self.smoke else None,
+            "domain_profile": (
+                self.domain_profile.to_dict()
+                if self.domain_profile is not None and hasattr(self.domain_profile, "to_dict")
+                else self.domain_profile
+            ),
+            "evaluation": (
+                self.evaluation.to_dict()
+                if self.evaluation is not None and hasattr(self.evaluation, "to_dict")
+                else self.evaluation
+            ),
             "recommendation": self.recommendation.to_dict() if self.recommendation else None,
             "outcomes": [o.to_dict() for o in self.outcomes],
             "outcome_summary": summarise_outcomes(self.outcomes),
@@ -86,7 +101,21 @@ class RunAssessment:
         results = out / "results.json"
         report.write_text(self.markdown, encoding="utf-8")
         results.write_text(json.dumps(self.to_dict(), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        return {"report": report, "results": results}
+        paths = {"report": report, "results": results}
+
+        plan_file = out / "plan.md"
+        plan_file.write_text(self.plan or "", encoding="utf-8")
+        paths["plan"] = plan_file
+
+        if self.evaluation is not None:
+            from ..evaluation import render_evaluation_markdown
+
+            evaluation_file = out / "evaluation.md"
+            evaluation_file.write_text(
+                render_evaluation_markdown(self.evaluation), encoding="utf-8"
+            )
+            paths["evaluation"] = evaluation_file
+        return paths
 
 
 def fetch_paper(url: str, dest: Path) -> Path:
@@ -241,6 +270,7 @@ def run_case(
     confirmed: bool = False,
     repair: bool = True,
     max_repairs: int = MAX_ATTEMPTS,
+    domain: str = "auto",
 ) -> RunAssessment:
     """Acquire, plan, execute, audit, compare, and score one paper/release pair.
 
@@ -279,6 +309,19 @@ def run_case(
             )
     else:
         raise PlanError("nothing to run: pass --recipe FILE, or --auto to infer a plan")
+
+    # Domain adapters only annotate the recipe with sourced evidence; they
+    # never invent an installation or evaluation command.
+    domain_profile = None
+    if domain and domain != "off":
+        chosen = detect_domain(doc, scan) if domain == "auto" else domain
+        if chosen not in list_adapters():
+            raise PlanError(
+                f"unknown domain adapter '{chosen}'; available: {', '.join(list_adapters())}"
+            )
+        adapter = get_adapter(chosen)
+        domain_profile = adapter.identify(doc, scan)
+        recipe = adapter.augment_recipe(recipe, domain_profile)
 
     claims = _with_target(claims, recipe)
     # The execution path used to leave every claim at level X, which made RC17
@@ -349,9 +392,13 @@ def run_case(
         seed_summary=seed_summary,
         recommendation=recommendation,
         smoke=smoke,
+        domain_profile=domain_profile,
         status=status,
         status_reason=status_reason,
         plan=plan,
     )
+    evaluation = evaluate_research(assessment)
+    assessment.evaluation = evaluation
     assessment.markdown = render_run_markdown(assessment)
+    assessment.markdown += "\n\n" + render_evaluation_markdown(evaluation)
     return assessment

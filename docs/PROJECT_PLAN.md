@@ -31,16 +31,18 @@ measured value -> comparison.
 
 ## Phases
 
-| Phase | Goal | Exit criterion |
+| Phase | Goal | Status |
 |---|---|---|
-| 1 | Core reproduction engine | One real paper reproduced end to end, with committed evidence |
-| 2 | Autonomous planning and repair | Plan inferred for a conventional repository; common failures repaired without a human |
-| 3 | Evaluation system | Multi-seed runs, variance, consistency audit, viability report |
-| 4 | Surfaces | CLI, MCP server, web UI over the same engine |
-| 5 | Domains | Adapters for CV, NLP, time series, graphs, scientific ML - each with a real case |
-| 6 | Release | Docs, benchmark suite, packaging, contribution guide |
+| 1 | Core reproduction engine | done: two committed real cases, one success and one honest failure |
+| 2 | Autonomous planning and repair | done: state machine, retries, diagnosis, bounded API-rename repair, batch runs |
+| 3 | Evaluation system | done: multi-seed, variance, consistency audit, six-dimensional evaluation |
+| 4 | Surfaces | done: CLI, MCP tools, localhost web with tasks/comparison/reports |
+| 5 | Domains | structural adapters for all five verticals; real cases still to be committed per domain |
+| 6 | Release | packaging and docs done; 20-paper benchmark and verdict precision/recall remain open |
 
-Phase 1 is the only thing that matters until it is boringly reliable.
+Phase 1 was the gate; Phases 2-4 are implemented. Phase 5 is now structural:
+the adapters exist and are tested, but "adapter implemented" is not the same
+claim as "real paper reproduced in that domain".
 
 ## Definition of done for Phase 1
 
@@ -66,5 +68,7 @@ tested.
   is the main way a tool like this loses credibility.
 - Full training of large models on this hardware (8 GB VRAM).
 - Web UI before the engine is trustworthy.
-- Nine autonomous agents. Three LLM call sites plus deterministic tools beat
-  nine conversational agents on cost, latency and auditability.
+- Nine conversational LLM agents. The orchestrator uses role-based state
+  transitions and deterministic tools; the LLM is still limited to prose and
+  one evidence-checked field, because nine chat processes would cost more and
+  audit worse than explicit state machines.

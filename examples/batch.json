@@ -1,0 +1,8 @@
+[
+  {
+    "name": "distilbert-sst2",
+    "paper": "https://ar5iv.labs.arxiv.org/html/1910.01108",
+    "repo": "https://github.com/huggingface/transformers",
+    "recipe": "examples/cases/distilbert-sst2/recipe.json"
+  }
+]

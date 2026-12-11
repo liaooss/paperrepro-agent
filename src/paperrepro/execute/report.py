@@ -102,6 +102,19 @@ def render_run_markdown(assessment: "RunAssessment") -> str:
             )
         add("")
 
+    profile = getattr(assessment, "domain_profile", None)
+    if profile is not None:
+        add("## Domain adapter")
+        add("")
+        add(f"- Domain: {getattr(profile, 'domain', 'generic')}")
+        add(f"- Task type: {getattr(profile, 'task_type', 'unknown')}")
+        metrics = getattr(profile, "metrics", []) or []
+        add(f"- Metrics identified: {', '.join(metrics) if metrics else 'none'}")
+        add(f"- Confidence: {float(getattr(profile, 'confidence', 0.0)):.2f}")
+        for note in getattr(profile, "notes", []) or []:
+            add(f"- Note: {_cell(str(note))}")
+        add("")
+
     findings = getattr(assessment, "findings", []) or []
     if findings:
         add("## Static risk findings")

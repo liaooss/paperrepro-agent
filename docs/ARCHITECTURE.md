@@ -11,20 +11,25 @@ Everything below serves that chain.
 
 ```
              ┌─────────────────────────────────────────────┐
-   entry     │  CLI (paperrepro)   MCP server   Web (later) │
+   entry     │  CLI (assess/run/batch/tasks)  MCP  Web     │
              └───────────────────┬─────────────────────────┘
                                  │ same engine, no duplicated logic
              ┌───────────────────▼─────────────────────────┐
+   control   │ orchestrator: task states, events, retries   │
+             │ diagnosis: classify -> patch -> validate     │
+             └───────────────────┬─────────────────────────┘
+                                 │
+             ┌───────────────────▼─────────────────────────┐
    case      │ execute.case.run_case                       │
-             │  acquire -> plan -> execute -> audit ->     │
-             │  compare -> status -> viability -> report   │
+             │ acquire -> adapt -> plan -> execute -> audit │
+             │ -> compare -> status -> viability -> eval    │
              └───┬─────────┬──────────┬─────────┬──────────┘
                  │         │          │         │
-   domain    ┌───▼───┐ ┌───▼────┐ ┌───▼────┐ ┌──▼──────┐
-   modules   │ingest │ │ extract│ │  plan  │ │  audit  │
-             │paper  │ │ claims │ │ infer  │ │ config  │
-             │repo   │ │        │ │        │ │         │
-             └───────┘ └────────┘ └────────┘ └─────────┘
+   domain    ┌───▼───┐ ┌───▼────┐ ┌───▼────┐ ┌──▼────────┐
+   modules   │ingest │ │ extract│ │  plan  │ │ adapters  │
+             │paper  │ │ claims │ │ infer  │ │ 5 verticals│
+             │repo   │ │        │ │        │ │  audit    │
+             └───────┘ └────────┘ └────────┘ └───────────┘
                  │         │          │         │
    execution  ┌──▼─────────▼──────────▼─────────▼───────┐
               │ execute.runner  +  backends              │
@@ -32,7 +37,7 @@ Everything below serves that chain.
               └───┬──────────────────────┬───────────────┘
                   │                      │
    scoring    ┌──▼────────┐   ┌─────────▼──────┐   ┌────────────┐
-              │ risk rules │   │ compare/status │   │ viability  │
+              │ risk rules │   │ compare/status │   │ evaluation │
               └────────────┘   └────────────────┘   └────────────┘
 ```
 
@@ -52,11 +57,15 @@ Everything below serves that chain.
 | `execute/repair.py` | bounded environment repair | never touches model or training logic |
 | `execute/status.py` | five-state verdict | no evidence is not a negative result |
 | `execute/viability.py` | should this be a baseline | dimensions are independent and named |
-| `audit/config_audit.py` | paper hyperparameters vs code | quotes both sides |
+| `adapters/` | five domain adapters behind one interface | never invent commands or metrics |
+| `audit/config_audit.py` | paper hyperparameters vs code | quotes both sides; AST defaults fill gaps |
 | `risk/rules.py` | 17 static checks | pure functions of the scan |
 | `verdict/score.py` | static R0-R3 | documented in RUBRIC.md and tested |
-| `mcp_server.py` | JSON-RPC over stdio | read-only tools; no execution surface |
-| `webapp.py` | read-only HTTP view | serves run directories, never starts one |
+| `orchestrator/` | durable task states and events | every transition is recorded |
+| `diagnosis/` | extended failure taxonomy and bounded patches | reviewed symbol map only; no algorithm edits |
+| `evaluation/` | six-dimensional research reference score | reproducibility and academic value are independent |
+| `mcp_server.py` | JSON-RPC over stdio | read-only by default; execution requires opt-in + confirmation |
+| `webapp.py` | localhost task/report/comparison view | serves run directories, never starts one |
 | `llm/client.py` | optional prose | may never introduce a fact |
 
 ## Data flow of one run
@@ -150,13 +159,14 @@ Three surfaces read the same run directory; none of them owns business logic.
 
 | Surface | Transport | Safety stance |
 |---|---|---|
-| CLI | argv | the only place a run can be started |
-| MCP | JSON-RPC 2.0 over stdio | four read/assess tools, no execute tool |
+| CLI | argv | starts CLI runs and orchestrated tasks |
+| MCP | JSON-RPC 2.0 over stdio | read-only by default; `start_run` needs opt-in, confirmation and an existing recipe |
 | Web | HTTP on 127.0.0.1 | read-only, path-checked, no writes |
 
 The asymmetry is deliberate. An agent that can *start* an arbitrary run can also
 start a container build at 3am; an agent that can *read* the evidence is useful
-and harmless.
+and harmless. Even the opt-in MCP execution tool accepts only a fixed argv,
+never a shell string.
 
 ## Repair policy
 
@@ -166,6 +176,7 @@ A run may be repaired twice, and only in these ways:
 |---|---|---|---|
 | `unpin` | `ENV_CONFLICT` naming `pkg==version` | drop the pin that no longer resolves | patch + backup kept beside the run |
 | `mkdir` | `FileNotFoundError` naming a path | create the missing directory | only inside the checkout; never a parent above it |
+| `api_rename` | `API_RENAME` with an existing reviewed symbol-map entry | replace an exact old symbol with its reviewed new name | no fuzzy match, compile validation, patch + backup |
 
 Anything else stops. The checkout is restored after the attempts (`restore`), so
 a repair leaves no untracked edit behind; the patch and its backup are evidence in
@@ -179,8 +190,9 @@ repaired attempt.
 |---|---|---|
 | Claim extraction | tables need a metric column; GLUE-style tables fall back to a declared `target` | parse captions and column groups |
 | Planning | only conventional README/entry-point layouts | LLM-assisted plan with human confirmation |
-| Audit precision | 10 parameter families, code side limited to config-like files | AST-based defaults in entry-point scripts |
-| Failure repair | `unpin` and `mkdir` only; all other kinds remain diagnostic | API-rename repair with an explicit symbol map |
+| Audit precision | 10 families; config plus `argparse`/function defaults, not call-site keywords | AST audit of call-site keyword defaults |
+| Failure repair | `unpin`, `mkdir` and reviewed `api_rename`; other kinds remain diagnostic | more reviewed symbol maps only |
+| Domain validation | five adapters are structural; only two domains have committed real cases | one real case per remaining adapter |
 | Static smoke | `--smoke` compiles sources and checks manifests; it does not execute the paper | never describe smoke as reproduction |
 
 Execution order and review are explicit invariants: dependencies are installed

@@ -126,5 +126,48 @@ We train a small model.
             self.assertEqual(checks["dropout"].status, "CODE_ONLY")
 
 
+class TestAstDefaults(unittest.TestCase):
+    def _audit_code(self, code_text, config_text=None):
+        files = {"train.py": code_text}
+        if config_text:
+            files["configs/train.yaml"] = config_text
+        repo = helpers.make_repo(files)
+        try:
+            doc = load_paper(helpers._write_paper(PAPER))
+            return {c.param: c for c in audit_parameters(doc, scan_repo(repo))}
+        finally:
+            helpers.cleanup(repo)
+
+    def test_argparse_default_is_audited(self):
+        code = """
+        import argparse
+        parser = argparse.ArgumentParser()
+        parser.add_argument("--lr", type=float, default=0.002)
+        parser.add_argument("--batch-size", type=int, default=64)
+        """
+        checks = self._audit_code(code)
+        self.assertEqual(checks["learning_rate"].status, "MISMATCH")
+        self.assertEqual(checks["learning_rate"].code_value, "0.002")
+        self.assertIn("train.py:", checks["learning_rate"].code_ref)
+
+    def test_function_default_is_audited(self):
+        code = """
+        def train(batch_size=32, epochs=100):
+            return batch_size, epochs
+        """
+        checks = self._audit_code(code)
+        self.assertEqual(checks["batch_size"].status, "MISMATCH")
+        self.assertEqual(checks["batch_size"].code_value, "32")
+
+    def test_config_file_beats_ast_default(self):
+        code = """
+        def train(batch_size=32):
+            return batch_size
+        """
+        checks = self._audit_code(code, "batch_size: 128\n")
+        self.assertEqual(checks["batch_size"].code_value, "128")
+        self.assertIn("train.yaml", checks["batch_size"].code_ref)
+
+
 if __name__ == "__main__":
     unittest.main()

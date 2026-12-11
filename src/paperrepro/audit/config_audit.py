@@ -10,6 +10,7 @@ report phrases it that way.
 
 from __future__ import annotations
 
+import ast
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -73,6 +74,24 @@ _EQUIVALENT = {
     "weighted": "weighted",
     "binary": "binary",
     "samples": "samples",
+}
+
+# CLI/function argument spellings that mean an auditable hyperparameter.
+_ARG_ALIASES = {
+    "lr": "learning_rate",
+    "learningrate": "learning_rate",
+    "numepochs": "epochs",
+    "nepochs": "epochs",
+    "wd": "weight_decay",
+    "weight_decay_rate": "weight_decay",
+    "optim": "optimizer",
+    "optimizer_name": "optimizer",
+    "img_size": "image_size",
+    "input_size": "image_size",
+    "resolution": "image_size",
+    "average": "f1_average",
+    "averaging": "f1_average",
+    "mean": "norm_mean",
 }
 
 # name -> (paper pattern, code pattern, kind)
@@ -228,6 +247,98 @@ def _code_hits(scan: RepoScan) -> dict[str, tuple[str, str]]:
                         continue
                 hits[param] = (raw, f"{f.path}:{_line_of(f.text, match.start())}")
                 break
+    # Config files are authoritative. AST defaults fill only what is missing,
+    # and always carry the file:line of the actual default expression.
+    for param, value in _ast_hits(scan).items():
+        hits.setdefault(param, value)
+    return hits
+
+
+def _ast_literal(node: ast.AST):
+    if isinstance(node, ast.Constant):
+        return node.value
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+        value = _ast_literal(node.operand)
+        if isinstance(value, (int, float)):
+            return -value
+    if isinstance(node, (ast.List, ast.Tuple)) and all(
+        isinstance(item, ast.Constant) for item in node.elts
+    ):
+        return [item.value for item in node.elts]
+    return None
+
+
+def _ast_param(name: str) -> str:
+    key = name.lstrip("-").lower().replace("-", "_").replace("_", "")
+    return _ARG_ALIASES.get(key, name.lstrip("-").lower().replace("-", "_"))
+
+
+def _ast_valid(param: str, raw: str, kind: str) -> bool:
+    if kind == "tuple":
+        parts = [part for part in raw.split("/") if part]
+        return len(parts) == 3 and all(_ast_valid(param, part, "number") for part in parts)
+    bounds = _PLAUSIBLE.get(param)
+    if bounds:
+        try:
+            return bounds[0] <= float(raw) <= bounds[1]
+        except ValueError:
+            return False
+    if kind in {"enum", "name"}:
+        return bool(raw.strip())
+    return bool(raw.strip())
+
+
+def _ast_hits(scan: RepoScan) -> dict[str, tuple[str, str]]:
+    """Read defaults from entry-point scripts, never from arbitrary source lines."""
+    hits: dict[str, tuple[str, str]] = {}
+    interesting_funcs = {"train", "main", "evaluate", "fit", "finetune", "parse_args", "get_args"}
+
+    def offer(param: str, node: ast.AST, line: int, path: str) -> None:
+        if param not in AUDITABLE or param in hits:
+            return
+        raw_value = _ast_literal(node)
+        if raw_value is None:
+            return
+        if isinstance(raw_value, (list, tuple)):
+            if not all(isinstance(v, (int, float)) for v in raw_value):
+                return
+            raw = "/".join(str(v) for v in raw_value)
+        elif isinstance(raw_value, bool):
+            return
+        else:
+            raw = str(raw_value)
+        if _ast_valid(param, raw, AUDITABLE[param][2]):
+            hits[param] = (raw, f"{path}:{line}")
+
+    for f in scan.files:
+        if f.lang != "python" or not f.text or _SKIP_PATH.search(f.path):
+            continue
+        try:
+            tree = ast.parse(f.text)
+        except (SyntaxError, ValueError):
+            continue
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "add_argument"
+                and node.args
+                and isinstance(node.args[0], ast.Constant)
+                and isinstance(node.args[0].value, str)
+            ):
+                param = _ast_param(node.args[0].value)
+                for kw in node.keywords:
+                    if kw.arg == "default":
+                        offer(param, kw.value, kw.value.lineno, f.path)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in interesting_funcs:
+                positional = node.args.posonlyargs + node.args.args
+                defaults = [None] * (len(positional) - len(node.args.defaults)) + list(node.args.defaults)
+                for arg, default in zip(positional, defaults):
+                    if default is not None:
+                        offer(_ast_param(arg.arg), default, default.lineno, f.path)
+                for arg, default in zip(node.args.kwonlyargs, node.args.kw_defaults):
+                    if default is not None:
+                        offer(_ast_param(arg.arg), default, default.lineno, f.path)
     return hits
 
 

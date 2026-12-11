@@ -4,4 +4,4 @@ Kept in its own module so that internal modules can import it without creating a
 circular import through the package ``__init__``.
 """
 
-__version__ = "0.10.1"
+__version__ = "0.11.0"

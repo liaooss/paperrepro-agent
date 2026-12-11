@@ -20,7 +20,7 @@ time      0.6 min   disk 1.7 GB
 advice    use as a baseline
 ```
 
-当前版本 **0.10.1**，212 个测试，CI 全绿。
+当前版本 **0.11.0**，284 个测试，CI 全绿。
 
 ---
 
@@ -38,6 +38,12 @@ advice    use as a baseline
 **静态评估**（`paperrepro assess`）不执行任何代码，只读论文和仓库，回答"这件事值不值得动手"：抽取结论台账、17 条确定性风险规则、逐条结论的证据等级（E1/E2/E3/X）、R0–R3 判定。秒级完成，零第三方依赖，笔记本上就能跑。
 
 **真实执行**（`paperrepro run`）回答"到底复现了没有"：隔离环境、真实命令、指标解析、与论文比对、五态结论、一致性审计、基线可行性评分。如果环境是因为很平常的原因挂的——比如某个版本的 wheel 已经不存在、脚本期望的目录不存在——它会做**一次有记录的有界修复**（保留补丁、还原 checkout），然后把两次运行都列出来。
+
+**自主编排**（`paperrepro run --orchestrated`）把一次复现变成有状态、可暂停、可恢复、可重试的任务，所有状态迁移都写入事件日志。实验失败会先分类诊断；缺权重、缺数据这类外部阻塞直接判为 `BLOCKED`，不会伪装成"论文没复现成功"。
+
+**领域适配器**覆盖 CV、NLP、时间序列、图学习和科学机器学习。它们只从论文/仓库已有文本抽取任务与指标，不凭空生成运行命令；无法可靠判断时明确标记需要人工确认。
+
+**综合评价**在每次运行后给出六维评分和四类建议，明确区分"实验可复现性"与"论文是否值得参考"。复现成功不等于创新性强，复现失败也不等于没有价值。
 
 ## 快速开始
 
@@ -59,17 +65,28 @@ paperrepro run https://ar5iv.labs.arxiv.org/html/1910.01108 \
 # 真实执行：先推断计划，人工看一眼，再确认执行
 paperrepro run https://arxiv.org/abs/2010.01412 --repo https://github.com/google-research/sam --auto --plan-only
 paperrepro run https://arxiv.org/abs/2010.01412 --repo https://github.com/google-research/sam --auto --yes
+
+# 自主编排 + 领域适配器
+paperrepro run paper.pdf --repo ./code --orchestrated --domain auto --task-store .paperrepro-tasks
+
+# 批量执行多个 (paper, repo) 对
+paperrepro batch examples/batch.json --orchestrated
+
+# 查看任务与可用适配器
+paperrepro tasks
+paperrepro task TASK_ID --events
+paperrepro adapters
 ```
 
 ## 三个入口，同一套引擎
 
 | 入口 | 命令 | 用途 |
 |---|---|---|
-| 命令行 | `paperrepro assess` / `run` | 主要接口，适合写脚本和接 CI |
-| MCP | `paperrepro mcp` | 让别的 AI Agent 通过 stdio JSON-RPC 查证据 |
-| 网页 | `paperrepro web --runs runs/` | 只读查看运行目录，默认只绑 `127.0.0.1` |
+| 命令行 | `paperrepro assess` / `run` / `batch` / `tasks` | 主要接口，适合写脚本和接 CI |
+| MCP | `paperrepro mcp` | 让别的 AI Agent 通过 stdio JSON-RPC 查证据、任务和评价 |
+| 网页 | `paperrepro web --runs runs/` | 查看运行、任务、对比图和报告中心，默认只绑 `127.0.0.1` |
 
-MCP 只暴露四个工具——`assess_paper`、`list_runs`、`get_run`、`get_report`——**刻意不提供任何执行工具**。启动一次容器构建，应该是人看着一份读得懂的 recipe 之后按下去的决定，而不是 Agent 顺手就能触发的动作。
+MCP 默认只暴露只读工具：`assess_paper`、`list_runs`、`get_run`、`get_report`、`list_tasks`、`get_task`、`get_task_events`、`get_evaluation`、`list_adapters`、`get_plan`。执行工具 `start_run` 必须显式开启 `PAPERREPRO_MCP_ALLOW_EXECUTE=1`，并且调用方必须确认、提供已存在的 recipe/paper/repo；它不接受任意命令字符串，也不经过 shell。启动一次容器构建仍应是人看着一份读得懂的 recipe 之后按下去的决定。
 
 ```bash
 paperrepro mcp                 # 标准输入输出上的 JSON-RPC 2.0
@@ -81,7 +98,9 @@ paperrepro web --runs runs/    # 打开 http://127.0.0.1:8765/
 | 文件 | 内容 |
 |---|---|
 | `run_report.md` | 状态、结论比对、一致性审计、命令日志、可行性评分、局限说明 |
-| `results.json` | 同样内容的稳定结构（`paperrepro/run/v1`） |
+| `results.json` | 同样内容的稳定结构（`paperrepro/run/v1`），含领域画像与综合评价 |
+| `evaluation.md` | 六维科研参考价值评价、建议、不确定性和证据 |
+| `plan.md` | 本次运行的命令计划 |
 | `artifacts/*.log` | 每条命令的原始输出，含退出码和耗时 |
 | `commands.jsonl` | 一条命令一行，方便 diff 两次运行 |
 

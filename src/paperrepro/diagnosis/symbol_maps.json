@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "description": "Explicit, reviewed API relocations only. No fuzzy matching, no algorithmic substitutions.",
+  "entries": [
+    {"module": "sklearn.externals.joblib", "old": "dump", "new": "dump", "new_module": "joblib"},
+    {"module": "sklearn.externals.joblib", "old": "load", "new": "load", "new_module": "joblib"},
+    {"module": "sklearn.cross_validation", "old": "train_test_split", "new": "train_test_split", "new_module": "sklearn.model_selection"},
+    {"module": "sklearn.cross_validation", "old": "KFold", "new": "KFold", "new_module": "sklearn.model_selection"},
+    {"module": "sklearn.grid_search", "old": "GridSearchCV", "new": "GridSearchCV", "new_module": "sklearn.model_selection"},
+    {"module": "thinc.neural", "old": "Model", "new": "Model", "new_module": "thinc.api"},
+    {"module": "thinc.neural.ops", "old": "NumpyOps", "new": "NumpyOps", "new_module": "thinc.api"},
+    {"module": "thinc.neural.ops", "old": "CupyOps", "new": "CupyOps", "new_module": "thinc.api"}
+  ]
+}

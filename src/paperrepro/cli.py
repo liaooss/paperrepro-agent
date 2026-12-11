@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -49,12 +50,30 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("rules", help="list the deterministic risk rules")
     sub.add_parser("version", help="print the version")
+
+    adp = sub.add_parser("adapters", help="list available domain adapters")
+    adp.add_argument("--json", action="store_true", help="print adapter names as JSON")
+
+    tsp = sub.add_parser("tasks", help="list orchestration tasks")
+    tsp.add_argument("--store", default=".paperrepro-tasks", help="task store directory")
+
+    tdp = sub.add_parser("task", help="show one orchestration task")
+    tdp.add_argument("id", help="task id")
+    tdp.add_argument("--store", default=".paperrepro-tasks", help="task store directory")
+    tdp.add_argument("--events", action="store_true", help="print the event log")
     sub.add_parser("mcp", help="serve the MCP tools over stdio (assess/list/get)")
 
     wp = sub.add_parser("web", help="serve a read-only view over run directories")
     wp.add_argument("--runs", default="runs", help="directory containing run outputs")
     wp.add_argument("--port", type=int, default=8765)
     wp.add_argument("--host", default="127.0.0.1")
+
+    bp = sub.add_parser("batch", help="run several reproduction tasks from a JSON manifest")
+    bp.add_argument("manifest", help="JSON list of {name, paper, repo, recipe?, auto?, yes?} objects")
+    bp.add_argument("--out-root", default="runs/batch", help="directory for per-task outputs")
+    bp.add_argument("--backend", default="local", choices=["local", "conda", "docker"])
+    bp.add_argument("--limit-minutes", type=int, default=None, help="hard wall-clock cap per task")
+    bp.add_argument("--orchestrated", action="store_true", help="drive each task through the state machine")
 
     rp = sub.add_parser("run", help="execute a recipe and compare measured numbers with the paper")
     rp.add_argument("paper", help="paper file or URL (arXiv abs/ar5iv/PDF)")
@@ -63,6 +82,14 @@ def build_parser() -> argparse.ArgumentParser:
     rp.add_argument("--auto", action="store_true", help="infer the plan from the repository")
     rp.add_argument("--yes", action="store_true", help="confirm executing an inferred plan")
     rp.add_argument("--plan-only", action="store_true", help="print the inferred plan and stop")
+    rp.add_argument("--orchestrated", action="store_true", help="run through the task state machine")
+    rp.add_argument("--task-store", default=".paperrepro-tasks", help="orchestration task store")
+    rp.add_argument(
+        "--domain",
+        default="auto",
+        help="domain adapter: auto, generic, cv, nlp, time_series, graph_learning, scientific_ml",
+    )
+    rp.add_argument("--max-retries", type=int, default=1, help="orchestrator retry limit")
     rp.add_argument(
         "--no-repair",
         action="store_true",
@@ -132,25 +159,76 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     stem = Path(args.recipe).stem if args.recipe else "auto"
     out = args.out or f"runs/{stem}"
+    last_assessment = None
     try:
         if args.plan_only and args.recipe:
             # A curated recipe is already a plan: showing it must never start
             # the container build or the evaluation.
             print(describe_plan(load_recipe(args.recipe)))
             return 0
-        assessment = run_case(
-            paper=args.paper,
-            repo=args.repo,
-            recipe_path=args.recipe or None,
-            out_dir=out,
-            backend=args.backend,
-            limit_minutes=args.limit_minutes,
-            gpu=args.gpu,
-            auto=args.auto,
-            # --plan-only is a review step even when --yes was also given.
-            confirmed=args.yes and not args.plan_only,
-            repair=not args.no_repair,
-        )
+
+        def invoke(**kwargs):
+            return run_case(
+                paper=args.paper,
+                repo=args.repo,
+                recipe_path=args.recipe or None,
+                out_dir=out,
+                backend=args.backend,
+                limit_minutes=args.limit_minutes,
+                gpu=args.gpu,
+                auto=args.auto,
+                # --plan-only is a review step even when --yes was also given.
+                confirmed=args.yes and not args.plan_only,
+                repair=not args.no_repair,
+                domain=args.domain,
+                **kwargs,
+            )
+
+        if args.orchestrated:
+            from .orchestrator import Orchestrator, TaskStore
+
+            store = TaskStore(Path(args.task_store))
+            task = store.create(
+                args.paper,
+                args.repo,
+                out,
+                {
+                    "backend": args.backend,
+                    "domain": args.domain,
+                    "recipe": args.recipe,
+                    "auto": args.auto,
+                },
+            )
+
+            def runner(_task, attempt):
+                nonlocal last_assessment
+                store.append_event(
+                    _task.id, "RUNNING", "execution attempt started", attempt=attempt
+                )
+                result = invoke()
+                last_assessment = result
+                store.append_event(
+                    _task.id,
+                    "RUNNING",
+                    "execution attempt finished",
+                    attempt=attempt,
+                    status=result.status,
+                )
+                return result
+
+            orchestrator = Orchestrator(store, runner=runner, max_retries=args.max_retries)
+            task = orchestrator.run(task.id)
+            if last_assessment is None:
+                print(
+                    f"error: task {task.id} ended at {task.status.value} without an assessment",
+                    file=sys.stderr,
+                )
+                return 3
+            assessment = last_assessment
+            if not args.quiet:
+                print(f"task {task.id}: {task.status.value}")
+        else:
+            assessment = invoke()
     except PlanError as exc:
         if args.plan_only:
             print(str(exc))
@@ -189,6 +267,134 @@ def cmd_web(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_adapters(args: argparse.Namespace) -> int:
+    from .adapters import list_adapters
+
+    names = list_adapters()
+    if args.json:
+        print(json.dumps(names, ensure_ascii=False))
+    else:
+        print("available domain adapters:")
+        for name in names:
+            print(f"  - {name}")
+    return 0
+
+
+def cmd_tasks(args: argparse.Namespace) -> int:
+    from .orchestrator import TaskStore
+
+    tasks = TaskStore(Path(args.store)).list()
+    if not tasks:
+        print("no tasks")
+        return 0
+    for task in tasks:
+        status = task.status.value if hasattr(task.status, "value") else str(task.status)
+        print(f"{task.id:<20} {status:<22} {task.paper}")
+    return 0
+
+
+def cmd_task(args: argparse.Namespace) -> int:
+    from .orchestrator import TaskStore
+
+    store = TaskStore(Path(args.store))
+    try:
+        task = store.load(args.id)
+    except (FileNotFoundError, KeyError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    payload = task.to_dict()
+    if args.events:
+        payload["events"] = [event.to_dict() for event in store.events(args.id)]
+    print(json.dumps(payload, indent=2, ensure_ascii=False))
+    return 0
+
+
+def cmd_batch(args: argparse.Namespace) -> int:
+    """Run several paper/release pairs from a small JSON manifest."""
+    import json
+
+    try:
+        raw = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        print(f"error: could not read manifest: {exc}", file=sys.stderr)
+        return 1
+    if not isinstance(raw, list) or not raw:
+        print("error: manifest must be a non-empty JSON array", file=sys.stderr)
+        return 1
+
+    out_root = Path(args.out_root)
+    out_root.mkdir(parents=True, exist_ok=True)
+    results: list[dict] = []
+
+    for idx, item in enumerate(raw, start=1):
+        name = str((item.get("name") or f"task-{idx}") if isinstance(item, dict) else f"task-{idx}")
+        if not isinstance(item, dict) or not item.get("paper") or not item.get("repo"):
+            results.append({"name": name, "status": "FAILED", "error": "paper and repo are required"})
+            continue
+        out = out_root / name
+        try:
+            if args.orchestrated:
+                from .orchestrator import Orchestrator, TaskStore
+
+                store = TaskStore(out_root / "tasks")
+                task = store.create(
+                    item["paper"], item["repo"], str(out), {"name": name}
+                )
+                orchestrator = Orchestrator(store)
+
+                def runner(_task, _attempt, entry=item, target=out):
+                    return run_case(
+                        paper=entry["paper"],
+                        repo=entry["repo"],
+                        recipe_path=entry.get("recipe") or None,
+                        out_dir=target,
+                        backend=args.backend,
+                        limit_minutes=args.limit_minutes,
+                        auto=bool(item.get("auto", False)),
+                        confirmed=bool(args.yes or item.get("yes", False)),
+                    )
+
+                final = orchestrator.run(task.id)
+                results.append(
+                    {
+                        "name": name,
+                        "status": final.status.value,
+                        "task_id": task.id,
+                        "report": str(out / "run_report.md"),
+                    }
+                )
+            else:
+                assessment = run_case(
+                    paper=item["paper"],
+                    repo=item["repo"],
+                    recipe_path=item.get("recipe") or None,
+                    out_dir=out,
+                    backend=args.backend,
+                    limit_minutes=args.limit_minutes,
+                    auto=bool(item.get("auto", False)),
+                    confirmed=args.yes or bool(item.get("yes", False)),
+                )
+                paths = assessment.write(out)
+                results.append(
+                    {
+                        "name": name,
+                        "status": assessment.status,
+                        "run": assessment.run.status,
+                        "report": str(paths["report"]),
+                    }
+                )
+        except Exception as exc:  # noqa: BLE001 - a batch must report each item
+            results.append({"name": name, "status": "FAILED", "error": str(exc)})
+
+    out_root.mkdir(parents=True, exist_ok=True)
+    (out_root / "batch_results.json").write_text(
+        json.dumps(results, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+    for row in results:
+        print(f"{row['name']:<24} {row['status']:<24} {row.get('error', '')}")
+    return 0 if all(row["status"] not in {"FAILED", "BLOCKED", "NOT_REPRODUCED"} for row in results) else 3
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -204,6 +410,14 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_rules(args)
     if args.command == "run":
         return cmd_run(args)
+    if args.command == "batch":
+        return cmd_batch(args)
+    if args.command == "adapters":
+        return cmd_adapters(args)
+    if args.command == "tasks":
+        return cmd_tasks(args)
+    if args.command == "task":
+        return cmd_task(args)
     if args.command == "mcp":
         return cmd_mcp(args)
     if args.command == "web":

@@ -1,4 +1,4 @@
-"""The read-only web view over run directories."""
+"""The read-only web view over run and task directories."""
 
 import json
 import tempfile
@@ -43,11 +43,62 @@ class TestServer(unittest.TestCase):
         run = self.root / "demo"
         run.mkdir()
         (run / "results.json").write_text(
-            json.dumps({"status": "REPRODUCED", "run": {"metrics": {"accuracy": 0.91}}}),
+            json.dumps(
+                {
+                    "status": "REPRODUCED",
+                    "run": {"metrics": {"accuracy": 0.91}},
+                    "outcomes": [
+                        {
+                            "claim_id": "C01",
+                            "metric": "accuracy",
+                            "paper_value": "91.3",
+                            "measured": 91.06,
+                            "delta": -0.24,
+                            "status": "MATCH",
+                        },
+                        {
+                            "claim_id": "C02",
+                            "metric": "f1",
+                            "paper_value": 0.88,
+                            "measured": 0.71,
+                            "delta": -0.17,
+                            "status": "MISMATCH",
+                        },
+                    ],
+                }
+            ),
             encoding="utf-8",
         )
         (run / "run_report.md").write_text("# Demo run\n\n| metric | value |\n|---|---|\n| acc | 0.91 |\n")
+        (run / "evaluation.md").write_text("# Evaluation\n\n**verdict**: reproducible\n")
         (self.root / "not-a-run").mkdir()
+
+        tasks = self.root / "tasks" / "task-1"
+        tasks.mkdir(parents=True)
+        (tasks / "task.json").write_text(
+            json.dumps(
+                {
+                    "id": "task-1",
+                    "status": "RUNNING",
+                    "paper": "paper.md",
+                    "repo": "repo",
+                    "attempts": 1,
+                    "updated_at": "2026-12-11T00:01:00Z",
+                    "metadata": {"note": "<script>alert(1)</script>"},
+                }
+            ),
+            encoding="utf-8",
+        )
+        (tasks / "events.jsonl").write_text(
+            "\n".join(
+                [
+                    json.dumps({"ts": "t0", "state": "PLANNING", "message": "plan ready"}),
+                    json.dumps({"ts": "t1", "state": "RUNNING", "message": "run started", "data": {"attempts": 1}}),
+                ]
+            ),
+            encoding="utf-8",
+        )
+        (tasks / "evaluation.md").write_text("# Task evaluation\n\nScore 4/5\n")
 
         self.server = make_server(self.root, port=0)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -62,11 +113,22 @@ class TestServer(unittest.TestCase):
         with urllib.request.urlopen(self.base + path, timeout=10) as response:
             return response.status, response.read().decode("utf-8")
 
+    def _status(self, path):
+        try:
+            with urllib.request.urlopen(self.base + path, timeout=10) as response:
+                response.read()
+                return response.status
+        except urllib.error.HTTPError as exc:
+            exc.close()
+            return exc.code
+
     def test_index_lists_runs(self):
         status, body = self._get("/")
         self.assertEqual(status, 200)
         self.assertIn("demo", body)
         self.assertNotIn("not-a-run", body)
+        self.assertIn("/tasks", body)
+        self.assertIn("/reports", body)
 
     def test_api_runs(self):
         status, body = self._get("/api/runs")
@@ -82,14 +144,60 @@ class TestServer(unittest.TestCase):
         self.assertIn("<table>", body)
 
     def test_unknown_run_is_404(self):
-        with self.assertRaises(urllib.error.HTTPError) as ctx:
-            self._get("/run/nope")
-        self.assertEqual(ctx.exception.code, 404)
+        self.assertEqual(self._status("/run/nope"), 404)
 
     def test_path_traversal_is_refused(self):
-        with self.assertRaises(urllib.error.HTTPError) as ctx:
-            self._get("/run/..%2F..%2Fetc")
-        self.assertEqual(ctx.exception.code, 404)
+        self.assertEqual(self._status("/run/..%2F..%2Fetc"), 404)
+        self.assertEqual(self._status("/tasks/..%2F..%2Fetc"), 404)
+        self.assertEqual(self._status("/compare/..%2F..%2Fetc"), 404)
+        self.assertEqual(self._status("/file/..%2F..%2Fetc%2Fpasswd"), 404)
+
+    def test_tasks_list_and_detail(self):
+        status, body = self._get("/tasks")
+        self.assertEqual(status, 200)
+        self.assertIn("task-1", body)
+        self.assertIn("RUNNING", body)
+
+        status, body = self._get("/tasks/task-1")
+        self.assertEqual(status, 200)
+        self.assertIn("task.json", body)
+        self.assertIn("plan ready", body)
+        self.assertIn("run started", body)
+        self.assertIn("events.jsonl", body)
+
+    def test_compare_page_has_table_and_svg(self):
+        status, body = self._get("/compare/demo")
+        self.assertEqual(status, 200)
+        self.assertIn("C01", body)
+        self.assertIn("91.3", body)
+        self.assertIn("<svg", body)
+        self.assertIn("<rect", body)
+        self.assertIn("MISMATCH", body)
+
+    def test_reports_center(self):
+        status, body = self._get("/reports")
+        self.assertEqual(status, 200)
+        self.assertIn("run_report.md", body)
+        self.assertIn("evaluation.md", body)
+        self.assertIn("/file/demo/run_report.md", body)
+        self.assertIn("/file/tasks/task-1/evaluation.md", body)
+
+    def test_file_view_escapes_html(self):
+        run_report = self.root / "demo" / "report.md"
+        run_report.write_text("# XSS\n\n<script>alert(1)</script>\n", encoding="utf-8")
+        status, body = self._get("/file/demo/report.md")
+        self.assertEqual(status, 200)
+        self.assertIn("&lt;script&gt;", body)
+        self.assertNotIn("<script>", body)
+
+        status, body = self._get("/tasks/task-1")
+        self.assertEqual(status, 200)
+        self.assertIn("&lt;script&gt;", body)
+        self.assertNotIn("<script>alert(1)</script>", body)
+
+    def test_host_is_loopback_only(self):
+        with self.assertRaises(ValueError):
+            make_server(self.root, port=0, host="0.0.0.0")
 
     def test_index_rows_skips_non_runs(self):
         names = {row["name"] for row in index_rows(self.root)}
