@@ -1,0 +1,7 @@
+$ "E:\Projects\new-project\.scratch\perovskite\.paperrepro-venv\Scripts\python.exe" .paperrepro-harness/eval_tau.py --data TableS1.csv
+exit=0 duration=0.2s timed_out=False
+
+dataset: TableS1.csv | examples: 576
+goldschmidt_t: 0.7378
+accuracy: 0.9167
+

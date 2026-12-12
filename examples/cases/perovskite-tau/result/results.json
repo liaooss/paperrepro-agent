@@ -1,0 +1,414 @@
+{
+  "schema": "paperrepro/run/v1",
+  "name": "perovskite-tau",
+  "paper": "E:\\Projects\\new-project\\examples\\cases\\perovskite-tau\\result\\paper\\paper.html",
+  "repo": ".scratch\\perovskite",
+  "recipe": {
+    "name": "perovskite-tau",
+    "eval_cmd": "{python} {harness}/eval_tau.py --data TableS1.csv",
+    "install": [],
+    "data": [],
+    "python": "3.14",
+    "metric": "accuracy",
+    "metric_regex": "accuracy:\\s*(?P<value>\\d+\\.\\d+)",
+    "tolerance_abs": 1.0,
+    "tolerance_rel": 0.01,
+    "timeout_minutes": 5,
+    "budget_gb": 1.0,
+    "source": "curated",
+    "notes": "L2-style evidence check: the release ships TableS1.csv with tau/t predictions already computed, so this case counts agreement between exp_label and tau_pred (no training, no featurization). The paper states 92% in a figure caption and abstract, not a numbered table cell; the recipe target records that exact provenance. compare.py normalises the fraction 0.92 to 92 points. The same file also yields Goldschmidt t accuracy 0.7378 (paper: 74%, Fig. 2A caption) printed as a secondary line. Data and pandas are pre-provisioned in the checkout; install/data are empty. Do not confuse the 92% in-sample figure with the 91% independent-generalisation number in the abstract.\ndomain adapter: scientific_ml; task type: scientific_regression\nmetrics from paper/repo text: accuracy, auprc, map, em, dice\ndatasets from paper/repo text: coco\npaper text mentions \"materials science\"\nmetrics found in text: accuracy, auprc, map, em, dice\ndatasets found in text: coco\nmanual confirmation required: no stdlib evaluator for auprc, map, em, dice\nmanual confirmation required\nmanual confirmation required: no stdlib evaluator for auprc, map, em, dice",
+    "claim_ids": [],
+    "env": {},
+    "harness_dir": ".paperrepro-harness",
+    "target": {
+      "metric": "accuracy",
+      "raw_metric": "Tolerance-factor tau classification accuracy on 576 ABX3 solids (fraction)",
+      "dataset": "TableS1 576 ABX3",
+      "value": "0.92",
+      "source": "arXiv:1801.07700, Fig. 2B caption (tau < 4.18 gives 92% on 576 ABX3); underlying data in Table S1 columns exp_label vs tau_pred"
+    },
+    "seeds": [],
+    "seed_flag": "--seed"
+  },
+  "plan": "plan: perovskite-tau (source: curated)\n  eval      : {python} {harness}/eval_tau.py --data TableS1.csv\n  notes     : L2-style evidence check: the release ships TableS1.csv with tau/t predictions already computed, so this case counts agreement between exp_label and tau_pred (no training, no featurization). The paper states 92% in a figure caption and abstract, not a numbered table cell; the recipe target records that exact provenance. compare.py normalises the fraction 0.92 to 92 points. The same file also yields Goldschmidt t accuracy 0.7378 (paper: 74%, Fig. 2A caption) printed as a secondary line. Data and pandas are pre-provisioned in the checkout; install/data are empty. Do not confuse the 92% in-sample figure with the 91% independent-generalisation number in the abstract.",
+  "status": "REPRODUCED",
+  "status_reason": "all 1 compared claim(s) match within tolerance",
+  "run": {
+    "recipe": "perovskite-tau",
+    "backend": "local",
+    "status": "ok",
+    "failure": "",
+    "failure_detail": "",
+    "metrics": {
+      "accuracy": 0.9167
+    },
+    "duration_s": 0.2,
+    "disk_gb": 0.02,
+    "artifacts": "E:\\Projects\\new-project\\examples\\cases\\perovskite-tau\\result\\attempt-1\\artifacts",
+    "workdir": "E:\\Projects\\new-project\\.scratch\\perovskite",
+    "commands": [
+      {
+        "cmd": "\"E:\\Projects\\new-project\\.scratch\\perovskite\\.paperrepro-venv\\Scripts\\python.exe\" .paperrepro-harness/eval_tau.py --data TableS1.csv",
+        "exit_code": 0,
+        "duration_s": 0.17,
+        "timed_out": false,
+        "log_path": "E:\\Projects\\new-project\\examples\\cases\\perovskite-tau\\result\\attempt-1\\artifacts\\99-eval.log"
+      }
+    ]
+  },
+  "claims": [
+    {
+      "id": "T01",
+      "metric": "accuracy",
+      "raw_metric": "Tolerance-factor tau classification accuracy on 576 ABX3 solids (fraction)",
+      "value": "0.92",
+      "row_label": "",
+      "dataset": "TableS1 576 ABX3",
+      "split": "",
+      "role": "paper",
+      "level": "E3",
+      "gaps": [
+        "no implementation of metric 'accuracy' was found in the repository",
+        "dataset 'TableS1 576 ABX3' is never referenced in the repository"
+      ],
+      "notes": "Target supplied by the recipe because the paper table could not be parsed automatically.",
+      "evidence": [
+        {
+          "kind": "paper",
+          "ref": "arXiv:1801.07700, Fig. 2B caption (tau < 4.18 gives 92% on 576 ABX3); underlying data in Table S1 columns exp_label vs tau_pred",
+          "text": "declared target: accuracy = 0.92",
+          "detail": ""
+        }
+      ],
+      "code_evidence": [
+        {
+          "kind": "code",
+          "ref": "Shannon_radii_dict.json:1",
+          "text": "...\": 0.821}, \"8\": {\"only_spin\": 0.92}}}, \"Cl\": {\"5\": {\"3\": {\"only_spin\": 0.12}}, \"-1\": {\"6\": {\"only_spin\": 1.81}}, \"7\": {\"...",
+          "detail": "literal '0.92' appears in the repository"
+        }
+      ]
+    }
+  ],
+  "audit": [
+    {
+      "param": "split",
+      "paper_value": "training",
+      "code_value": "",
+      "status": "PAPER_ONLY",
+      "paper_ref": "Title: New Tolerance Factor to Predict the Stability of Perovskite Oxides and Halides: \"training set\"",
+      "code_ref": "",
+      "note": "the paper states it but no config value was found"
+    }
+  ],
+  "repairs": [],
+  "original_failure": "",
+  "seeds": null,
+  "smoke": {
+    "enabled": true,
+    "syntax_ok": true,
+    "entry_ok": true,
+    "manifest_ok": false,
+    "checked": 2,
+    "errors": []
+  },
+  "domain_profile": {
+    "domain": "scientific_ml",
+    "task_type": "scientific_regression",
+    "metrics": [
+      "accuracy",
+      "auprc",
+      "map",
+      "em",
+      "dice"
+    ],
+    "datasets": [
+      "coco"
+    ],
+    "training_hints": {},
+    "data_hints": {
+      "dataset": "coco"
+    },
+    "confidence": 0.39,
+    "notes": [
+      "paper text mentions \"materials science\"",
+      "metrics found in text: accuracy, auprc, map, em, dice",
+      "datasets found in text: coco",
+      "manual confirmation required: no stdlib evaluator for auprc, map, em, dice",
+      "manual confirmation required"
+    ]
+  },
+  "adapter_metrics": {},
+  "evaluation": {
+    "reproducibility_status": "REPRODUCED",
+    "recommendation": "CAUTIOUS",
+    "recommendation_label": "use with caution",
+    "max_score": 5.0,
+    "scores": {
+      "reproducibility": 5.0,
+      "paper_code_consistency": 0.4,
+      "experiment_completeness": 3.33,
+      "result_stability": 1.5,
+      "method_clarity": 1.5,
+      "research_value": 0.82
+    },
+    "dimensions": [
+      {
+        "name": "reproducibility",
+        "score": 5.0,
+        "max_score": 5.0,
+        "rationale": "Status reproduced is the primary signal. 1/1 comparable outcome(s) match, 0 close, 0 mismatch; outcome fidelity supplies the second half of the score.",
+        "evidence": [
+          "status_reason: all 1 compared claim(s) match within tolerance",
+          "outcomes: MATCH=1",
+          "outcomes: T01:MATCH(delta=-0.33)",
+          "run: status=ok, metrics=1 parsed",
+          "run: measured accuracy=0.9167",
+          "claims: 1 paper claim(s) available for comparison"
+        ]
+      },
+      {
+        "name": "paper_code_consistency",
+        "score": 0.4,
+        "max_score": 5.0,
+        "rationale": "Claim evidence and parameter audit are combined deterministically: 1 paper claim(s): E3=1; 1 audit row(s): PAPER_ONLY=1. 2 explicit claim gap(s) and blocker/major findings are deducted.",
+        "evidence": [
+          "claims: 1 paper claim(s), evidence levels T01=E3",
+          "claims: paper refs arXiv:1801.07700, Fig. 2B caption (tau < 4.18 gives 92% on 576 ABX3); underlying data in Table S1 columns exp_label vs tau_pred",
+          "claims: 2 gap(s), e.g. no implementation of metric 'accuracy' was found in the repository",
+          "audit: PAPER_ONLY=1",
+          "findings: major=3, minor=1, info=1",
+          "findings: RC01/major No dependency manifest",
+          "findings: RC03/major Absolute filesystem paths in source",
+          "findings: RC13/major Imports not declared in any manifest"
+        ]
+      },
+      {
+        "name": "experiment_completeness",
+        "score": 3.33,
+        "max_score": 5.0,
+        "rationale": "Experiment completeness weights claim coverage (1/1 comparable), run completed with 1 metric(s), 1 audit row(s) and 0/0 successful seed run(s).",
+        "evidence": [
+          "outcomes: MATCH=1",
+          "outcomes: T01:MATCH(delta=-0.33)",
+          "audit: PAPER_ONLY=1",
+          "seed_summary: absent; no standard deviation or multi-seed spread is available; cannot claim statistical significance",
+          "run: status=ok, metrics=1 parsed",
+          "run: measured accuracy=0.9167"
+        ]
+      },
+      {
+        "name": "result_stability",
+        "score": 1.5,
+        "max_score": 5.0,
+        "rationale": "No standard deviation from at least two successful seeds is available (run completed with 1 metric(s)); a single result cannot support a statistical significance claim.",
+        "evidence": [
+          "seed_summary: absent; no standard deviation or multi-seed spread is available; cannot claim statistical significance",
+          "outcomes: MATCH=1",
+          "outcomes: T01:MATCH(delta=-0.33)"
+        ]
+      },
+      {
+        "name": "method_clarity",
+        "score": 1.5,
+        "max_score": 5.0,
+        "rationale": "Method clarity uses paper/code parameter rows and claim gaps (1 audit row(s) describe stated versus configured method). It measures whether the method is described and implemented coherently, not whether the reported number was matched.",
+        "evidence": [
+          "claims: 1 paper claim(s), evidence levels T01=E3",
+          "claims: paper refs arXiv:1801.07700, Fig. 2B caption (tau < 4.18 gives 92% on 576 ABX3); underlying data in Table S1 columns exp_label vs tau_pred",
+          "claims: 2 gap(s), e.g. no implementation of metric 'accuracy' was found in the repository",
+          "audit: PAPER_ONLY=1",
+          "findings: major=3, minor=1, info=1",
+          "findings: RC01/major No dependency manifest",
+          "findings: RC03/major Absolute filesystem paths in source",
+          "findings: RC13/major Imports not declared in any manifest"
+        ]
+      },
+      {
+        "name": "research_value",
+        "score": 0.82,
+        "max_score": 5.0,
+        "rationale": "Research value is scored only from the paper's quantitative claims, static evidence and non-author-dependent quality findings; reproduction outcomes, run status and seed spread never enter this dimension. 1 paper claim(s): E3=1; 1 audit row(s): PAPER_ONLY=1. A reproduced number does not prove academic value, and a failed reproduction does not erase it.",
+        "evidence": [
+          "claims: 1 paper claim(s), evidence levels T01=E3",
+          "claims: paper refs arXiv:1801.07700, Fig. 2B caption (tau < 4.18 gives 92% on 576 ABX3); underlying data in Table S1 columns exp_label vs tau_pred",
+          "claims: 2 gap(s), e.g. no implementation of metric 'accuracy' was found in the repository",
+          "audit: PAPER_ONLY=1",
+          "findings: major=3, minor=1, info=1",
+          "findings: RC01/major No dependency manifest",
+          "findings: RC03/major Absolute filesystem paths in source",
+          "findings: RC13/major Imports not declared in any manifest",
+          "research_value: intentionally independent of outcomes, run status and seed_summary"
+        ]
+      }
+    ],
+    "rationale": "复现结论为 reproduced（REPRODUCED）：all 1 compared claim(s) match within tolerance. 可复现性 5.00/5，科研参考价值 0.82/5，两者按不同证据独立评分。 原则：复现成功不等于学术价值高；无法复现不等于无价值；没有标准差或多 seeds 时不能声称统计显著。Reproduction success is not academic value; failure to reproduce is not evidence of no value; without standard deviation or multiple seeds we make no claim of statistical significance. 建议 CAUTIOUS：the run disagreed with the paper or the release contradicts it; value remains a separate question。",
+    "uncertainty": "Deterministic heuristic scoring over recorded artifacts; no LLM scoring, peer review or novelty database. One environment and one recipe; protocol differences in split, preprocessing or metric definition may remain. No standard deviation or multi-seed spread is available; cannot claim statistical significance. A reproduced number does not by itself establish high academic value; research value is scored separately. result_stability=1.50/5 reflects only the available seed evidence.",
+    "evidence": [
+      "status_reason: all 1 compared claim(s) match within tolerance",
+      "outcomes: MATCH=1",
+      "outcomes: T01:MATCH(delta=-0.33)",
+      "run: status=ok, metrics=1 parsed",
+      "run: measured accuracy=0.9167",
+      "claims: 1 paper claim(s) available for comparison",
+      "claims: 1 paper claim(s), evidence levels T01=E3",
+      "claims: paper refs arXiv:1801.07700, Fig. 2B caption (tau < 4.18 gives 92% on 576 ABX3); underlying data in Table S1 columns exp_label vs tau_pred",
+      "claims: 2 gap(s), e.g. no implementation of metric 'accuracy' was found in the repository",
+      "audit: PAPER_ONLY=1",
+      "findings: major=3, minor=1, info=1",
+      "findings: RC01/major No dependency manifest",
+      "findings: RC03/major Absolute filesystem paths in source",
+      "findings: RC13/major Imports not declared in any manifest",
+      "seed_summary: absent; no standard deviation or multi-seed spread is available; cannot claim statistical significance",
+      "research_value: intentionally independent of outcomes, run status and seed_summary"
+    ],
+    "principles": "原则：复现成功不等于学术价值高；无法复现不等于无价值；没有标准差或多 seeds 时不能声称统计显著。Reproduction success is not academic value; failure to reproduce is not evidence of no value; without standard deviation or multiple seeds we make no claim of statistical significance."
+  },
+  "recommendation": {
+    "verdict": "USE",
+    "label": "use as a baseline",
+    "headline": "The reported number reproduces within tolerance and the configuration is consistent.",
+    "conditions": [
+      "cite the measured value, not the paper's, when you compare against it",
+      "keep the recipe with your results so the comparison can be re-run"
+    ],
+    "cost_note": "about 0 min per run; a 3-seed comparison costs ~0.0 machine-hours, plus your own data preparation"
+  },
+  "outcomes": [
+    {
+      "claim_id": "T01",
+      "metric": "accuracy",
+      "raw_metric": "Tolerance-factor tau classification accuracy on 576 ABX3 solids (fraction)",
+      "paper_value": "0.92",
+      "measured": 91.67,
+      "delta": -0.33,
+      "status": "MATCH",
+      "note": ""
+    }
+  ],
+  "outcome_summary": {
+    "MATCH": 1
+  },
+  "viability": {
+    "score": 4.6,
+    "recommendation": "USE",
+    "label": "use as a baseline",
+    "dimensions": [
+      {
+        "name": "executability",
+        "score": 5.0,
+        "note": "run status ok"
+      },
+      {
+        "name": "fidelity",
+        "score": 5.0,
+        "note": "1/1 claims match"
+      },
+      {
+        "name": "cost",
+        "score": 5.0,
+        "note": "0 min, 0.0 GB on disk"
+      },
+      {
+        "name": "comparability",
+        "score": 3.0,
+        "note": "protocol must be checked by hand: split, preprocessing and metric definition"
+      },
+      {
+        "name": "openness",
+        "score": 5.0,
+        "note": "licence present"
+      }
+    ],
+    "blockers": []
+  },
+  "findings": [
+    {
+      "rule_id": "RC01",
+      "title": "No dependency manifest",
+      "severity": "major",
+      "detail": "No requirements.txt, environment.yml, pyproject.toml or Dockerfile. The environment cannot be rebuilt from the release, so version drift is guaranteed.",
+      "author_dependent": false,
+      "evidence": [
+        {
+          "kind": "code",
+          "ref": "README.md",
+          "text": "",
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "rule_id": "RC03",
+      "title": "Absolute filesystem paths in source",
+      "severity": "major",
+      "detail": "6 hard-coded path(s) such as 'C:\\\\\\\\Users\\\\\\\\Chris\\\\\\\\Anaconda3\\\\\\\\lib\\\\\\\\site-packages\\\\\\\\matplotlib\\\\\\\\pyplot.py' point at the authors' machine. Any other checkout has to be patched before it runs.",
+      "author_dependent": false,
+      "evidence": [
+        {
+          "kind": "code",
+          "ref": "regenerate_supporting_tables.ipynb:107",
+          "text": "\"<module 'matplotlib.pyplot' from 'C:\\\\\\\\Users\\\\\\\\Chris\\\\\\\\Anaconda3\\\\\\\\lib\\\\\\\\site-packages\\\\\\\\matplotlib\\\\\\\\pyplot.py'>\"",
+          "detail": "absolute path C:\\\\\\\\Users\\\\\\\\Chris\\\\\\\\Anaconda3\\\\\\\\lib\\\\\\\\site-packages\\\\\\\\matplotlib\\\\\\\\pyplot.py"
+        }
+      ]
+    },
+    {
+      "rule_id": "RC13",
+      "title": "Imports not declared in any manifest",
+      "severity": "major",
+      "detail": "3 module(s) are imported but absent from every dependency file (numpy, pandas, sklearn). A clean environment will fail at import time.",
+      "author_dependent": false,
+      "evidence": [
+        {
+          "kind": "code",
+          "ref": "PredictPerovskites.py:1",
+          "text": "import numpy as np",
+          "detail": "import numpy"
+        },
+        {
+          "kind": "code",
+          "ref": "PredictPerovskites.py:2",
+          "text": "import pandas as pd",
+          "detail": "import pandas"
+        },
+        {
+          "kind": "code",
+          "ref": "PredictPerovskites.py:21",
+          "text": "from sklearn.calibration import CalibratedClassifierCV",
+          "detail": "import sklearn"
+        }
+      ]
+    },
+    {
+      "rule_id": "RC08",
+      "title": "README does not say how to install or run",
+      "severity": "minor",
+      "detail": "No pip/conda/make invocation was found in the README, so the intended environment and command are left to the reader to guess.",
+      "author_dependent": false,
+      "evidence": [
+        {
+          "kind": "code",
+          "ref": "README.md",
+          "text": "",
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "rule_id": "RC10",
+      "title": "No tests",
+      "severity": "info",
+      "detail": "Nothing verifies the implementation against known-good behaviour, so a silent bug in the pipeline looks exactly like a reproduction failure.",
+      "author_dependent": false,
+      "evidence": [
+        {
+          "kind": "code",
+          "ref": "repository-wide scan",
+          "text": "",
+          "detail": ""
+        }
+      ]
+    }
+  ]
+}

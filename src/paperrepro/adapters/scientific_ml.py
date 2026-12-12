@@ -87,6 +87,11 @@ class ScientificMLAdapter(DomainAdapter):
     )
 
     RESULT_METRICS = {
+        # Classification accuracy is common in materials stability prediction
+        # (e.g. tolerance-factor classifiers); it is higher-is-better and is
+        # already a core metric in the base adapter.
+        "accuracy": "accuracy",
+        "acc": "accuracy",
         "mae": "mae",
         "rmse": "rmse",
         "mse": "mse",

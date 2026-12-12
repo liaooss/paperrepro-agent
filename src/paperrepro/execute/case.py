@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from ..adapters import detect_domain, get_adapter, list_adapters
+from ..adapters import detect_domain, get_adapter, resolve_domain
 from ..align import link_claims
 from ..audit import audit_parameters
 from ..evaluation import evaluate as evaluate_research
@@ -318,12 +318,15 @@ def run_case(
     domain_profile = None
     adapter = None
     if domain and domain != "off":
-        chosen = detect_domain(doc, scan) if domain == "auto" else domain
-        if chosen not in list_adapters():
-            raise PlanError(
-                f"unknown domain adapter '{chosen}'; available: {', '.join(list_adapters())}"
-            )
-        adapter = get_adapter(chosen)
+        # Canonicalise and resolve through get_adapter() itself: it accepts
+        # aliases ("cv", "gnn", "ts") and "generic", all of which the CLI help
+        # and domain detection can produce. A pre-check against list_adapters()
+        # used to reject them before resolution.
+        chosen = resolve_domain(detect_domain(doc, scan) if domain == "auto" else domain)
+        try:
+            adapter = get_adapter(chosen)
+        except KeyError as exc:
+            raise PlanError(str(exc)) from exc
         domain_profile = adapter.identify(doc, scan)
         recipe = adapter.augment_recipe(recipe, domain_profile)
 

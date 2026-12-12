@@ -21,13 +21,14 @@ def render_benchmark_markdown(report: BenchmarkReport) -> str:
         "",
         "## Cases",
         "",
-        "| Case | Domain | Human label | Machine verdict | Match |",
-        "|---|---|---|---|---|",
+        "| Case | Domain | Human label | Machine verdict | Match | Paper | Measured | Delta (points) |",
+        "|---|---|---|---|---|---:|---:|---:|",
     ]
     for row in report.rows:
         lines.append(
             f"| {row.name} | {row.domain} | {row.expected} | {row.predicted} | "
-            f"{'yes' if row.match else 'NO'} |"
+            f"{'yes' if row.match else 'NO'} | {row.paper_value or '—'} | "
+            f"{row.measured or '—'} | {row.delta or '—'} |"
         )
     lines.extend(["", "## Per-class precision / recall", "", "| Verdict | Precision | Recall |", "|---|---:|---:|"])
     for label, precision in report.precision.items():
@@ -44,6 +45,8 @@ def render_benchmark_markdown(report: BenchmarkReport) -> str:
             "",
             "- The benchmark scores verdict agreement with human labels, not scientific novelty.",
             "- A class with few examples has unstable precision/recall; read the confusion matrix too.",
+            "- A high agreement figure is **not** proof that the tool is correct: this sample is small and the human labels were assigned by the same analysis of the committed evidence. Independent labels on a larger sample are needed to claim accuracy.",
+            "- Paper/Measured/Delta are copied verbatim from each case's `outcomes[0]` (measured and delta are in the tool's normalised points; MSE-style metrics are scaled by 100). An em dash means the run produced no value.",
             "- Results are read from committed artifacts. The benchmark does not re-run experiments.",
             "",
         ]

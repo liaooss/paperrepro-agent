@@ -1,6 +1,6 @@
 {
   "schema": "paperrepro/benchmark/v1",
-  "cases": 5,
+  "cases": 6,
   "accuracy": 1.0,
   "precision": {
     "BLOCKED": 0.0,
@@ -50,7 +50,7 @@
       "INSUFFICIENT_EVIDENCE": 0,
       "NOT_REPRODUCED": 0,
       "PARTIALLY_REPRODUCED": 0,
-      "REPRODUCED": 4
+      "REPRODUCED": 5
     }
   },
   "reference_accuracy": 1.0,
@@ -65,6 +65,9 @@
       "predicted_reference": "HIGHLY_RECOMMENDED",
       "reference_match": true,
       "result_path": "E:\\Projects\\new-project\\examples\\cases\\distilbert-sst2\\result\\results.json",
+      "paper_value": "91.3",
+      "measured": "91.06",
+      "delta": "-0.24",
       "note": "Released checkpoint evaluated on SST-2 dev: measured 91.06 vs paper 91.3, within tolerance. Clean, low-cost, evidence-linked run."
     },
     {
@@ -77,6 +80,9 @@
       "predicted_reference": "CAUTIOUS",
       "reference_match": true,
       "result_path": "E:\\Projects\\new-project\\examples\\cases\\mimic3-benchmarks\\result\\results.json",
+      "paper_value": "0.91",
+      "measured": "",
+      "delta": "",
       "note": "Run stops at ENV_CONFLICT (tensorflow==1.15.0 unavailable) and MIMIC-III data is gated; no measured value exists to compare, so a reproduction verdict is not supportable."
     },
     {
@@ -89,6 +95,9 @@
       "predicted_reference": "CAUTIOUS",
       "reference_match": true,
       "result_path": "E:\\Projects\\new-project\\examples\\cases\\gcn-cora\\result\\results.json",
+      "paper_value": "81.5",
+      "measured": "82.9",
+      "delta": "1.4",
       "note": "Real training run of tkipf/pygcn: measured 82.9 vs paper 81.5 (Cora, Table 2), within declared tolerance. Caution is warranted: the release is a proof-of-concept and CPU results are nondeterministic (81-84% across seeds)."
     },
     {
@@ -101,6 +110,9 @@
       "predicted_reference": "CAUTIOUS",
       "reference_match": true,
       "result_path": "E:\\Projects\\new-project\\examples\\cases\\dlinear-etth1\\result\\results.json",
+      "paper_value": "0.375",
+      "measured": "38.414",
+      "delta": "0.914",
       "note": "Real DLinear training on ETTh1: measured MSE 0.384 vs paper 0.375 (T=96, L=336), within tolerance. Caution because split/preprocessing/metric protocol must be checked by hand and CPU training has mild variance."
     },
     {
@@ -113,7 +125,25 @@
       "predicted_reference": "CAUTIOUS",
       "reference_match": true,
       "result_path": "E:\\Projects\\new-project\\examples\\cases\\fashion-mnist-mlp\\result\\results.json",
+      "paper_value": "0.871",
+      "measured": "87.93",
+      "delta": "0.83",
       "note": "Real MLP training mirroring the release's benchmark runner: measured accuracy 0.8793 vs paper 0.871 (5-shuffle mean), within tolerance. Caution because a single seed is compared against a five-shuffle average."
+    },
+    {
+      "name": "perovskite-tau",
+      "domain": "scientific_ml",
+      "expected": "REPRODUCED",
+      "predicted": "REPRODUCED",
+      "match": true,
+      "expected_reference": "CAUTIOUS",
+      "predicted_reference": "CAUTIOUS",
+      "reference_match": true,
+      "result_path": "E:\\Projects\\new-project\\examples\\cases\\perovskite-tau\\result\\results.json",
+      "paper_value": "0.92",
+      "measured": "91.67",
+      "delta": "-0.33",
+      "note": "Evidence check of the authors' shipped TableS1: tau classification accuracy 0.9167 vs the paper's 92% (Fig. 2B caption), within tolerance. Caution because the claim comes from a figure caption and this L2 check counts precomputed columns rather than retraining the SISSO descriptor."
     }
   ]
 }

@@ -1,12 +1,12 @@
 # Test report
 
-Last run: 2026-12-11, local Windows 11 / Python 3.14.8, and GitHub Actions
+Last run: 2026-12-12, local Windows 11 / Python 3.14.8, and GitHub Actions
 (Ubuntu + Windows, Python 3.10 / 3.12 / 3.13).
 
 ## Summary
 
 ```
-Ran 322 tests in ~95s
+Ran 331 tests in ~90s
 OK
 ```
 
@@ -57,8 +57,8 @@ need an interpreter create a throw-away virtualenv.
 | GPU execution | no GPU in CI | CUDA code paths untested |
 | Real-network acquisition | CI is offline by design | tarball fallback and URL download tested with mocks |
 | LLM live API | needs a key | client tested for degradation, JSON robustness and citation validation |
-| Real case per domain adapter | needs datasets, paper tables and compute | adapters can read artifacts and compare metrics; no claim of five reproduced domains |
-| 20-release benchmark and verdict precision/recall | measurement work, not code | not claimed as complete |
+| Real case per domain adapter | needs datasets, paper tables and compute | all five adapters have committed real cases (NLP, CV, time series, graph learning, scientific ML) |
+| 20-release benchmark | measurement work, not code | a 6-case benchmark reports verdict precision/recall; the 20-release target is not complete |
 
 ## Reproduce
 

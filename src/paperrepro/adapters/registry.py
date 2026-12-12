@@ -31,8 +31,10 @@ _ALIASES: dict[str, str] = {
     "text": "nlp",
     "ts": "time_series",
     "graph": "graph_learning",
+    "gnn": "graph_learning",
     "sci_ml": "scientific_ml",
     "scientific": "scientific_ml",
+    "sci": "scientific_ml",
 }
 
 
@@ -41,12 +43,23 @@ def list_adapters() -> list[str]:
     return sorted(_ADAPTERS)
 
 
+def resolve_domain(name: str) -> str:
+    """Normalise a user-supplied domain (canonical name or alias) to a key.
+
+    Returns ``"off"``/``"auto"`` unchanged. Unknown names are returned as-is so
+    the caller can raise its own actionable error listing the valid options.
+    """
+    key = (name or "").strip().lower().replace("-", "_")
+    if key in {"off", "auto", GENERIC}:
+        return key
+    return _ALIASES.get(key, key)
+
+
 def get_adapter(name: str) -> DomainAdapter:
     """Return a registered adapter by canonical name or a small alias."""
-    key = (name or "").strip().lower().replace("-", "_")
+    key = resolve_domain(name)
     if key == GENERIC:
         return _GENERIC_ADAPTER
-    key = _ALIASES.get(key, key)
     try:
         return _ADAPTERS[key]
     except KeyError as exc:

@@ -41,6 +41,14 @@
       "expected": "REPRODUCED",
       "expected_reference": "CAUTIOUS",
       "note": "Real MLP training mirroring the release's benchmark runner: measured accuracy 0.8793 vs paper 0.871 (5-shuffle mean), within tolerance. Caution because a single seed is compared against a five-shuffle average."
+    },
+    {
+      "name": "perovskite-tau",
+      "domain": "scientific_ml",
+      "result": "../../examples/cases/perovskite-tau/result/results.json",
+      "expected": "REPRODUCED",
+      "expected_reference": "CAUTIOUS",
+      "note": "Evidence check of the authors' shipped TableS1: tau classification accuracy 0.9167 vs the paper's 92% (Fig. 2B caption), within tolerance. Caution because the claim comes from a figure caption and this L2 check counts precomputed columns rather than retraining the SISSO descriptor."
     }
   ]
 }

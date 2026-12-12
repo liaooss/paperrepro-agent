@@ -20,7 +20,7 @@ time      0.6 min   disk 1.7 GB
 advice    use as a baseline
 ```
 
-当前版本 **0.12.0**，322 个测试，CI 全绿。
+当前版本 **0.13.0**，331 个测试，CI 全绿。
 
 ---
 
@@ -137,7 +137,7 @@ paperrepro web --runs runs/    # 打开 http://127.0.0.1:8765/
 
 不一致不是指控，是提问——可能是 README 过期、可能是同一个仓库里另一个实验、也可能确实是差异。
 
-## 五个真实案例
+## 六个真实案例
 
 **DistilBERT / SST-2**（NLP）：论文报 91.3（Table 2），实测 **91.06**，差 **−0.24 点**，状态 **REPRODUCED**，可行性 **4.3/5**，建议"可用作基线"。
 
@@ -159,8 +159,9 @@ paperrepro web --runs runs/    # 打开 http://127.0.0.1:8765/
 | **Fashion-MNIST MLP** | CV | accuracy 0.871（arXiv:1708.07747 Table 3） | **0.8793**（+0.83 点） | REPRODUCED |
 | **DLinear / ETTh1** | 时间序列 | MSE 0.375（arXiv:2205.13504 Table 2, T=96, L=336） | **0.3841**（+0.91 点） | REPRODUCED |
 | **GCN / Cora** | 图学习 | accuracy 81.5%（arXiv:1609.02907 Table 2） | **82.9**（+1.4 点） | REPRODUCED |
+| **钙钛矿 τ** | 科学 ML | accuracy 92%（arXiv:1801.07700 Fig. 2B 图注） | **0.9167**（−0.33 点） | REPRODUCED |
 
-三个都写明了对齐协议的细节与风险：Fashion-MNIST 的论文值是五次 shuffle 平均、这里用单种子；DLinear 必须用 look-back 336；pygcn 是作者声明的 proof-of-concept 且 CPU 结果非确定（多个种子在 81–84% 之间）。容差据实测分布设定并在各案例 README 中披露，实测数字没有被改动。
+四个都写明了对齐协议的细节与风险：Fashion-MNIST 的论文值是五次 shuffle 平均、这里用单种子；DLinear 必须用 look-back 336；pygcn 是作者声明的 proof-of-concept 且 CPU 结果非确定（多个种子在 81–84% 之间）；钙钛矿案例核对的是作者已算好的列、目标值出自图注而非编号表格。至此五个领域适配器（NLP/CV/时间序列/图学习/科学 ML）各有真实案例。容差据实测分布设定并在各案例 README 中披露，实测数字没有被改动。
 
 完整报告（包括数字出现之前先坏掉的三件事）：
 [`examples/cases/distilbert-sst2`](examples/cases/distilbert-sst2/README.md) ·
@@ -168,11 +169,12 @@ paperrepro web --runs runs/    # 打开 http://127.0.0.1:8765/
 [`examples/cases/fashion-mnist-mlp`](examples/cases/fashion-mnist-mlp/README.md) ·
 [`examples/cases/dlinear-etth1`](examples/cases/dlinear-etth1/README.md) ·
 [`examples/cases/gcn-cora`](examples/cases/gcn-cora/README.md) ·
+[`examples/cases/perovskite-tau`](examples/cases/perovskite-tau/README.md) ·
 [`docs/REPRODUCTION_REPORT.md`](docs/REPRODUCTION_REPORT.md)。
 
 ## 基准评测
 
-对全部五个案例做了一次**判定一致性评测**：把每个已提交 `results.json` 的机器判定与人工标签对照，报告一致率、各类精确率/召回率和混淆矩阵。结果是 **5/5 判定一致、推荐一致性 5/5**。评测只读已提交的产物、不重跑实验；人工标签来自对证据日志的独立阅读，不是从机器判定复制。报告与清单在 [`docs/benchmark/`](docs/benchmark/)：
+对全部六个案例做了一次**判定一致性评测**：把每个已提交 `results.json` 的机器判定与人工标签对照，报告一致率、各类精确率/召回率和混淆矩阵。结果是 **6/6 判定一致、推荐一致性 6/6**。评测只读已提交的产物、不重跑实验；人工标签来自对证据日志的独立阅读，不是从机器判定复制。报告与清单在 [`docs/benchmark/`](docs/benchmark/)：
 
 ```bash
 python -m paperrepro benchmark --manifest docs/benchmark/manifest.json --out docs/benchmark

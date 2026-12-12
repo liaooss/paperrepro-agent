@@ -80,16 +80,26 @@ this case is reported with conditions rather than as a clean confirmation.
 
 ## How to reproduce
 
-The prepared environment lives in `.scratch/realcases/pygcn/` (not committed).
-From the repository root:
+From a fresh clone, check out the fixed release commit and download the two
+Cora files with SHA-256 verification (standard library only, resumable):
+
+```bash
+git clone --depth 1 https://github.com/tkipf/pygcn.git .scratch/realcases/pygcn
+git -C .scratch/realcases/pygcn checkout 1600b5b748b3976413d1e307540ccc62605b4d6d
+python examples/cases/gcn-cora/prepare.py --dest .scratch/realcases/pygcn
+```
+
+Prepare an isolated interpreter with torch / numpy / scipy / networkx (the
+recorded run used Python 3.14 + torch 2.15.0+cpu; a conda env with torch works
+too). Then, from the repository root:
 
 ```bash
 PYTHONPATH=src python -m paperrepro run \
-  .scratch/realcases/pygcn/paper_arxiv_abs.html \
+  https://arxiv.org/abs/1609.02907 \
   --repo .scratch/realcases/pygcn \
   --recipe examples/cases/gcn-cora/recipe.json \
   --out examples/cases/gcn-cora/result \
-  --domain off
+  --domain graph_learning
 ```
 
 Wait ~10 s; the tool installs the package, runs training, parses the metric and
@@ -106,10 +116,12 @@ to be adjusted because of constraints outside this case directory:
   Passing a real adapter such as `graph_learning` crashes the tool while
   writing `results.json`: the domain `ExperimentProfile` lacks a `to_dict()`
   method, so `case.py` raises `TypeError: Object of type ExperimentProfile is
-  not JSON serializable`. This is a tool bug in `src/`; it was not patched
-  (out of scope). `--domain off` disables the optional domain metadata step and
-  lets the core execute → parse → compare → score pipeline run unchanged. It
-  does not touch the measured number.
+  not JSON serializable`. That was a tool bug in `src/` at the time of the run;
+  `--domain off` was used to keep the recorded result reproducible. **Both bugs
+  were fixed in 0.13.0**: `gnn` now resolves to `graph_learning`, and
+  `ExperimentProfile` is JSON-serializable, so a fresh run may use
+  `--domain graph_learning` directly. The measured number is unaffected by the
+  domain flag either way.
 - **The ar5iv HTML was replaced by the arXiv abstract page as the paper input.**
   Feeding the full ar5iv HTML makes the claim extractor read the sentence
   "we report the mean accuracy of 100 runs" as an accuracy claim of `100`

@@ -1,6 +1,6 @@
 # Roadmap
 
-Status as of 2026-12-11. Phases follow `docs/PROJECT_PLAN.md`.
+Status as of 2026-12-12 (0.13.0). Phases follow `docs/PROJECT_PLAN.md`.
 
 ## 0.12.0 - runnable autonomy and live queue (done)
 
@@ -77,18 +77,20 @@ Status as of 2026-12-11. Phases follow `docs/PROJECT_PLAN.md`.
 - Web: localhost-only runs, tasks, comparison charts, reports and a live queue
   with submission, polling, logs and cancellation.
 
-## Phase 5 - domains (framework done, case coverage open)
+## Phase 5 - domains (framework done, all five domains covered)
 
 Five adapters can now identify a task, collect real result files, evaluate
 supported metrics with correct direction and compare them with paper claims.
 A domain is still not claimed as validated until a real paper with committed
-raw logs reproduces through that adapter. Currently committed real cases are
-DistilBERT/SST-2 (NLP) and MIMIC-III (honest failure). The next work is one
-committed case each for time series, graph learning and scientific ML.
+raw logs reproduces through that adapter. Committed real cases now cover all
+five adapters: DistilBERT/SST-2 (NLP), Fashion-MNIST MLP (computer vision),
+DLinear/ETTh1 (time series), GCN/Cora (graph learning) and Bartel perovskite τ
+(scientific ML), plus MIMIC-III as an honest failure.
 
 ## Phase 6 - release (ongoing)
 
 - Packaging, install guide, contribution guide and issue templates are in place.
-- Remaining: a 20-release benchmark with human labels and a published
-  precision/recall figure for the verdict itself. These are measurements, not
-  code features, and are not claimed as complete.
+- A six-case benchmark with independent human labels now publishes verdict
+  accuracy, per-class precision/recall and a confusion matrix (see
+  `docs/benchmark/`). The 20-release target is a measurement goal, not a code
+  feature, and is not claimed as complete.

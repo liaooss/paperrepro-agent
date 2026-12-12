@@ -1,0 +1,23 @@
+{
+  "recipe": "perovskite-tau",
+  "backend": "local",
+  "status": "ok",
+  "failure": "",
+  "failure_detail": "",
+  "metrics": {
+    "accuracy": 0.9167
+  },
+  "duration_s": 0.2,
+  "disk_gb": 0.02,
+  "artifacts": "E:\\Projects\\new-project\\examples\\cases\\perovskite-tau\\result\\attempt-1\\artifacts",
+  "workdir": "E:\\Projects\\new-project\\.scratch\\perovskite",
+  "commands": [
+    {
+      "cmd": "\"E:\\Projects\\new-project\\.scratch\\perovskite\\.paperrepro-venv\\Scripts\\python.exe\" .paperrepro-harness/eval_tau.py --data TableS1.csv",
+      "exit_code": 0,
+      "duration_s": 0.17,
+      "timed_out": false,
+      "log_path": "E:\\Projects\\new-project\\examples\\cases\\perovskite-tau\\result\\attempt-1\\artifacts\\99-eval.log"
+    }
+  ]
+}

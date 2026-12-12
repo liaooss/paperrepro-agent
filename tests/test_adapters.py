@@ -16,6 +16,7 @@ from paperrepro.adapters import (
     detect_domain,
     get_adapter,
     list_adapters,
+    resolve_domain,
 )
 from paperrepro.execute.recipe import Recipe
 from paperrepro.models import CodeFile, PaperDoc, RepoScan
@@ -446,6 +447,41 @@ class TestExecutionEvidence(unittest.TestCase):
         self.assertFalse(
             any("wget" in line or "curl" in line for line in prepared + environment)
         )
+
+
+class TestDomainAliases(unittest.TestCase):
+    def test_advertised_aliases_resolve_to_canonical_names(self):
+        # The run CLI help advertises "cv"; real cases use "gnn"/"ts" too.
+        # case.py validates the resolved name, so these must all normalise.
+        self.assertEqual(resolve_domain("cv"), "computer_vision")
+        self.assertEqual(resolve_domain("vision"), "computer_vision")
+        self.assertEqual(resolve_domain("gnn"), "graph_learning")
+        self.assertEqual(resolve_domain("graph"), "graph_learning")
+        self.assertEqual(resolve_domain("ts"), "time_series")
+        self.assertEqual(resolve_domain("sci"), "scientific_ml")
+        # Case-insensitive and hyphen/underscore equivalent.
+        self.assertEqual(resolve_domain(" Computer-Vision "), "computer_vision")
+        # Pass-through values that the caller handles specially.
+        self.assertEqual(resolve_domain("auto"), "auto")
+        self.assertEqual(resolve_domain("OFF"), "off")
+        self.assertEqual(resolve_domain("generic"), "generic")
+        self.assertEqual(resolve_domain("unknown"), "unknown")
+
+    def test_every_advertised_domain_is_resolvable(self):
+        # Every value in the run CLI --domain help, plus the aliases workers
+        # actually use, must resolve to a real adapter (not be rejected).
+        for name in (
+            "auto", "generic", "cv", "computer_vision", "nlp", "time_series",
+            "ts", "graph_learning", "graph", "gnn", "scientific_ml", "sci_ml",
+        ):
+            resolved = resolve_domain(name)
+            if resolved == "auto":
+                continue  # auto is resolved from the paper/repo, not the registry
+            self.assertEqual(
+                get_adapter(resolved).name,
+                get_adapter(name).name,
+                f"{name} did not resolve consistently",
+            )
 
 
 class TestExperimentProfileSerializable(unittest.TestCase):

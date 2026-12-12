@@ -32,6 +32,9 @@ class BenchmarkRow:
     note: str = ""
     expected_reference: str = ""
     predicted_reference: str = ""
+    paper_value: str = ""
+    measured: str = ""
+    delta: str = ""
 
     @property
     def match(self) -> bool:
@@ -54,6 +57,9 @@ class BenchmarkRow:
             "predicted_reference": self.predicted_reference,
             "reference_match": self.reference_match,
             "result_path": self.result_path,
+            "paper_value": self.paper_value,
+            "measured": self.measured,
+            "delta": self.delta,
             "note": self.note,
         }
 
@@ -80,6 +86,28 @@ class BenchmarkReport:
             ),
             "rows": [row.to_dict() for row in self.rows],
         }
+
+
+def _first_measurement(data: dict[str, Any]) -> tuple[str, str, str]:
+    """Return (paper value, measured value, delta) from the first outcome.
+
+    Values are taken verbatim from the committed result; the benchmark never
+    recomputes them. A missing measurement yields empty strings so a failed run
+    is shown as such rather than as a fabricated number.
+    """
+    outcomes = data.get("outcomes") or []
+    if not isinstance(outcomes, list):
+        return "", "", ""
+    for outcome in outcomes:
+        if not isinstance(outcome, dict):
+            continue
+
+        def cell(key: str) -> str:
+            value = outcome.get(key)
+            return "" if value is None else str(value)
+
+        return cell("paper_value"), cell("measured"), cell("delta")
+    return "", "", ""
 
 
 def _predicted_reference(data: dict[str, Any]) -> str:
@@ -120,6 +148,7 @@ def evaluate_benchmark(manifest: str | Path, root: Path | None = None) -> Benchm
             raise FileNotFoundError(f"result file not found: {result_path}")
         payload = json.loads(result_path.read_text(encoding="utf-8"))
         predicted = str(payload.get("status") or "INSUFFICIENT_EVIDENCE").strip().upper()
+        paper_value, measured, delta = _first_measurement(payload)
         rows.append(
             BenchmarkRow(
                 name=str(entry.get("name") or result_path.parent.name),
@@ -130,6 +159,9 @@ def evaluate_benchmark(manifest: str | Path, root: Path | None = None) -> Benchm
                 note=str(entry.get("note") or ""),
                 expected_reference=str(entry.get("expected_reference") or "").strip().upper(),
                 predicted_reference=_predicted_reference(payload),
+                paper_value=paper_value,
+                measured=measured,
+                delta=delta,
             )
         )
 

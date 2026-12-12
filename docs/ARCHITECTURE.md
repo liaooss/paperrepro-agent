@@ -194,7 +194,7 @@ repaired attempt.
 | Planning | only conventional README/entry-point layouts | LLM-assisted plan with human confirmation |
 | Audit precision | 10 families; config plus `argparse`/function defaults, not call-site keywords | AST audit of call-site keyword defaults |
 | Failure repair | `unpin`, `mkdir` and reviewed `api_rename`; other kinds remain diagnostic | more reviewed symbol maps only |
-| Domain validation | five adapters are structural; only two domains have committed real cases | one real case per remaining adapter |
+| Domain validation | five adapters, each with a committed real case (NLP, CV, time series, graph learning, scientific ML; plus a clinical failure case) | none outstanding |
 | Static smoke | `--smoke` compiles sources and checks manifests; it does not execute the paper | never describe smoke as reproduction |
 
 Execution order and review are explicit invariants: dependencies are installed

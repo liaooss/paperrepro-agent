@@ -1,0 +1,23 @@
+{
+  "name": "perovskite-tau",
+  "source": "curated",
+  "python": "3.14",
+  "install": [],
+  "data": [],
+  "eval_cmd": "{python} {harness}/eval_tau.py --data TableS1.csv",
+  "metric": "accuracy",
+  "metric_regex": "accuracy:\\s*(?P<value>\\d+\\.\\d+)",
+  "tolerance_abs": 1.0,
+  "tolerance_rel": 0.01,
+  "timeout_minutes": 5,
+  "budget_gb": 1.0,
+  "harness_dir": ".",
+  "target": {
+    "metric": "accuracy",
+    "raw_metric": "Tolerance-factor tau classification accuracy on 576 ABX3 solids (fraction)",
+    "dataset": "TableS1 576 ABX3",
+    "value": "0.92",
+    "source": "arXiv:1801.07700, Fig. 2B caption (tau < 4.18 gives 92% on 576 ABX3); underlying data in Table S1 columns exp_label vs tau_pred"
+  },
+  "notes": "L2-style evidence check: the release ships TableS1.csv with tau/t predictions already computed, so this case counts agreement between exp_label and tau_pred (no training, no featurization). The paper states 92% in a figure caption and abstract, not a numbered table cell; the recipe target records that exact provenance. compare.py normalises the fraction 0.92 to 92 points. The same file also yields Goldschmidt t accuracy 0.7378 (paper: 74%, Fig. 2A caption) printed as a secondary line. Data and pandas are pre-provisioned in the checkout; install/data are empty. Do not confuse the 92% in-sample figure with the 91% independent-generalisation number in the abstract."
+}

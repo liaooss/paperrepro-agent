@@ -4,23 +4,31 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.13.0] - 2026-12-11
+## [0.13.0] - 2026-12-12
 
-Three new real reproduction cases (CV, time series, graph learning) and a
-deterministic benchmark that scores machine verdicts against human labels.
+Four new real reproduction cases covering the remaining four domains (CV,
+time series, graph learning, scientific ML) and a deterministic benchmark that
+scores machine verdicts against human labels. All five adapters now have a
+committed real case.
 
 ### Added
 
-- Three executed cases, each with a fixed-commit checkout, real data, an
+- Four executed cases, each with a fixed-commit checkout, real data, an
   original execution log and a committed report: `fashion-mnist-mlp`
-  (arXiv:1708.07747, measured 0.8793 vs 0.871), `dlinear-etth1`
-  (arXiv:2205.13504, MSE 0.384 vs 0.375 at L=336/T=96), and `gcn-cora`
-  (arXiv:1609.02907, accuracy 82.9 vs 81.5). All three are `REPRODUCED`.
+  (arXiv:1708.07747, accuracy 0.8793 vs 0.871), `dlinear-etth1`
+  (arXiv:2205.13504, MSE 0.384 vs 0.375 at L=336/T=96), `gcn-cora`
+  (arXiv:1609.02907, accuracy 82.9 vs 81.5), and `perovskite-tau`
+  (arXiv:1801.07700, accuracy 0.9167 vs 92%). All four are `REPRODUCED`.
+- Each new case ships a `prepare.py` that fetches the exact commit and verifies
+  the data by SHA-256 with resumable downloads, so a fresh clone can re-run it.
 - `benchmark/`: a deterministic scorer that reads committed `results.json`
   artifacts and compares machine verdicts with explicit human labels. Reports
   verdict accuracy, per-class precision/recall, a confusion matrix and
-  reference-recommendation agreement. CLI: `paperrepro benchmark --manifest
-  FILE [--out DIR]`. Manifest and five-case report are in `docs/benchmark/`.
+  reference-recommendation agreement; the report now also shows each case's
+  paper value, measured value and delta copied from the committed outcome. CLI:
+  `paperrepro benchmark --manifest FILE [--out DIR]`. Manifest and six-case
+  report are in `docs/benchmark/`. The report explicitly notes that agreement
+  on a small, same-analyst sample is not proof of tool correctness.
 
 ### Fixed
 
@@ -31,8 +39,15 @@ deterministic benchmark that scores machine verdicts against human labels.
 - `ExperimentProfile.to_dict()`: domain profiles produced by `--domain
   <name>` are now JSON-serializable, so a run with a domain adapter no longer
   crashes while writing `results.json`.
+- Domain aliases are resolved before validation: `--domain cv`, `gnn`, `ts`,
+  `sci_ml`, `generic` and hyphenated forms now work as the CLI help advertises,
+  instead of being rejected as unknown adapters.
+- `scientific_ml` adapter recognises classification `accuracy` as a result
+  metric.
 - `.gitignore`: commit raw execution logs under `examples/cases/**/result/` —
   these logs are evidence and must be reviewable, not ignored.
+- Documentation reflects the six cases, five covered domains and 0.13.0 state
+  (README, ROADMAP, ARCHITECTURE, TEST_REPORT, PROJECT_PLAN, case READMEs).
 
 ## [0.12.0] - 2026-12-11
 

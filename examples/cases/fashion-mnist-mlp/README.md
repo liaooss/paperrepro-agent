@@ -63,10 +63,22 @@ the S3 mirror was unreachable from the sandbox):
 
 All four passed `gzip -t`; the test split decodes to `(10000, 784)` images and
 `10000` labels. `utils/mnist_reader.py` is copied verbatim from commit
-`b2617bb`. The data is vendored under `.scratch/` (not committed) and is
-required before re-running.
+`b2617bb`. The data is not committed (26 MB is too large for an evidence repo);
+`prepare.py` below fetches the exact SHA-256-verified bytes and is required
+before re-running.
 
-Reproduce the full audit:
+From a fresh clone, check out the fixed commit and prepare the data:
+
+```bash
+git clone --depth 1 https://github.com/zalandoresearch/fashion-mnist.git .scratch/realcases/fm
+git -C .scratch/realcases/fm checkout b2617bb
+python examples/cases/fashion-mnist-mlp/prepare.py --dest .scratch/realcases/fm
+```
+
+Prepare an isolated interpreter with scikit-learn / numpy / pandas (the recorded
+run used Python 3.14 + scikit-learn 1.10.0). Note the harness
+`eval_mlp.py` is shipped in this case directory and injected via `harness_dir`.
+Then reproduce the full audit:
 
 ```bash
 PYTHONPATH=src python -m paperrepro run https://arxiv.org/abs/1708.07747 \
@@ -75,6 +87,10 @@ PYTHONPATH=src python -m paperrepro run https://arxiv.org/abs/1708.07747 \
   --out "examples/cases/fashion-mnist-mlp/result" \
   --domain computer_vision
 ```
+
+The large `train-images` file can take several minutes on a slow link;
+`prepare.py` resumes interrupted downloads via HTTP Range and refuses to accept
+a file whose checksum does not match.
 
 ## Risks and limits
 

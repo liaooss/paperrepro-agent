@@ -33,7 +33,15 @@ mse:0.3841443657875061, mae:0.4047130048274994
 
 ## 复现命令
 
-代码、数据与预装依赖位于 `.scratch/realcases/ltsf/`（临时工作区，不作为交付物提交）：
+从全新 clone 开始，先检出固定 commit，再用带 SHA-256 校验的脚本下载数据（仅标准库、支持断点续传）：
+
+```bash
+git clone --depth 1 https://github.com/cure-lab/LTSF-Linear.git .scratch/realcases/ltsf
+git -C .scratch/realcases/ltsf checkout 0c113668a3b88c4c4ee586b8c5ec3e539c4de5a6
+python examples/cases/dlinear-etth1/prepare.py --dest .scratch/realcases/ltsf
+```
+
+准备一个装好 torch / numpy / pandas / matplotlib 的隔离解释器（本次记录用 Python 3.14 + torch 2.15.0+cpu），然后从仓库根目录执行：
 
 ```bash
 cd e:/Projects/new-project
@@ -42,7 +50,7 @@ PYTHONPATH=src python -m paperrepro run \
   --repo ".scratch/realcases/ltsf" \
   --recipe "examples/cases/dlinear-etth1/recipe.json" \
   --out "examples/cases/dlinear-etth1/result" \
-  --domain off
+  --domain time_series
 ```
 
 实际评测命令（由 recipe 展开）：
@@ -74,7 +82,7 @@ PYTHONPATH=src python -m paperrepro run \
 - 依赖预置在临时 checkout 的 `.paperrepro-venv`：Python 3.14.8、torch 2.15.0+cpu、numpy 2.5.5、pandas 3.1.2、matplotlib 3.11.2、scipy 1.18.1、scikit-learn 1.10.0。recipe 的 `install`/`data` 因此为空，避免在当前沙箱中重复安装。
 - 对发布代码只做了一处兼容性修改：`.scratch/realcases/ltsf/utils/tools.py` 中 `np.Inf` → `np.inf`（NumPy 2 移除别名），未改动模型、损失、优化或评测逻辑。
 - 当前沙箱禁止该 venv 的 Python 删除文件，导致 `tempfile.gettempdir()` 不可用；recipe 通过 `env` 设置 `TORCHINDUCTOR_CACHE_DIR`、`TRITON_CACHE_DIR`、`MPLCONFIGDIR` 到工作区内目录绕过该限制。
-- CLI 的 `--domain time_series` 会因 `ExperimentProfile` 无法 JSON 序列化而在写 `results.json` 时崩溃（src 层问题，本案例未修改源码）；不传 domain 又会命中未知适配器 `generic`。因此实际使用 `--domain off` 跳过适配器，指标仍由真实日志解析，比较逻辑不变。
+- 运行当时 CLI 的 `--domain time_series` 会因 `ExperimentProfile` 无法 JSON 序列化而在写 `results.json` 时崩溃，且 `generic` 会被前置校验拒绝，因此该次记录使用 `--domain off` 保证可复现。**这两个 src 缺陷已在 0.13.0 修复**：`ExperimentProfile` 现可序列化、`generic`/别名可被解析，新运行可直接用 `--domain time_series`。domain 开关不影响从真实日志解析的指标与比较结果。
 - DLinear 是训练型案例：seed 固定但 CPU 浮点非完全确定，换机器或依赖版本后 MSE 可能落在约 0.35–0.39；容差按点定义为 2.0（约 0.02 MSE），不应据此声称严格逐位一致。
 - 静态审计提示该仓库无依赖清单、无许可证文件、超参散落在源码中；上游项目 LICENSE 为 Apache-2.0，本 scratch checkout 仅含运行所需源码与数据。
 
