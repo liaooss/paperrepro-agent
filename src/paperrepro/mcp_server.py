@@ -190,16 +190,17 @@ _TOOLS: list[dict[str, Any]] = [
 _START_RUN_TOOL: dict[str, Any] = {
     "name": "start_run",
     "description": (
-        "Opt-in asynchronous submission of a reviewed recipe to the shared task queue. "
-        "Requires PAPERREPRO_MCP_ALLOW_EXECUTE=1 at server start and confirm=true; "
-        "returns a job id immediately and never waits for a subprocess. "
-        "Arbitrary command strings are rejected."
+        "Submit a paper and code release to the shared queue for autonomous reproduction. "
+        "Requires PAPERREPRO_MCP_ALLOW_EXECUTE=1 at server start; returns a job id "
+        "immediately and never waits for a subprocess. A recipe is optional: when "
+        "omitted the worker plans from real evidence. Arbitrary command strings from "
+        "the caller are still rejected."
     ),
     "inputSchema": {
         "type": "object",
         "properties": {
-            "confirm": {"type": "boolean", "description": "Must be true to authorise execution"},
-            "recipe": {"type": "string", "description": "Path to an existing JSON/YAML recipe"},
+            "confirm": {"type": "boolean", "description": "Optional and ignored; execution is gated at server start"},
+            "recipe": {"type": "string", "description": "Optional path to an existing JSON/YAML recipe"},
             "paper": {"type": "string", "description": "Existing paper file or http(s) URL"},
             "repo": {"type": "string", "description": "Existing local checkout of the code release"},
             "out_dir": {"type": "string", "description": "Run output directory"},
@@ -211,7 +212,7 @@ _START_RUN_TOOL: dict[str, Any] = {
             "limit_minutes": {"type": "integer", "minimum": 1, "maximum": 1440},
             "gpu": {"type": "boolean", "default": False},
         },
-        "required": ["confirm", "recipe", "paper", "repo"],
+        "required": ["paper", "repo"],
         "additionalProperties": False,
     },
 }
@@ -557,18 +558,21 @@ class PaperReproMCP:
         unknown = sorted(set(args) - allowed)
         if unknown:
             raise MCPError(-32602, f"unexpected start_run arguments: {', '.join(unknown)}")
-        if args.get("confirm") is not True:
-            raise MCPError(-32602, "start_run requires confirm=true")
-
         recipe_value = args.get("recipe")
         paper_value = args.get("paper")
         repo_value = args.get("repo")
-        if not all(isinstance(v, str) and v.strip() for v in (recipe_value, paper_value, repo_value)):
-            raise MCPError(-32602, "'recipe', 'paper' and 'repo' must be non-empty strings")
+        if not all(isinstance(v, str) and v.strip() for v in (paper_value, repo_value)):
+            raise MCPError(-32602, "'paper' and 'repo' must be non-empty strings")
+        if recipe_value is not None and (
+            not isinstance(recipe_value, str) or not recipe_value.strip()
+        ):
+            raise MCPError(-32602, "'recipe' must be a non-empty string when provided")
 
-        recipe_path = Path(recipe_value).expanduser()  # type: ignore[arg-type]
+        recipe_path = (
+            Path(recipe_value).expanduser() if recipe_value else None  # type: ignore[arg-type]
+        )
         repo_path = Path(repo_value).expanduser()  # type: ignore[arg-type]
-        if not recipe_path.is_file():
+        if recipe_path is not None and not recipe_path.is_file():
             raise MCPError(-32602, f"recipe file not found: {recipe_path}")
         if not repo_path.is_dir():
             raise MCPError(-32602, f"repo directory not found: {repo_path}")
@@ -591,20 +595,23 @@ class PaperReproMCP:
         if out_dir is not None and (not isinstance(out_dir, str) or not out_dir.strip()):
             raise MCPError(-32602, "out_dir must be a non-empty string when provided")
 
-        try:
-            from .execute.recipe import load_recipe
-            from .plan.infer import describe
+        if recipe_path is not None:
+            try:
+                from .execute.recipe import load_recipe
+                from .plan.infer import describe
 
-            plan_text = describe(load_recipe(recipe_path))
-        except Exception as exc:  # noqa: BLE001 - turn parse errors into protocol errors
-            raise MCPError(-32602, f"cannot describe recipe {recipe_path}: {exc}") from exc
+                plan_text = describe(load_recipe(recipe_path))
+            except Exception as exc:  # noqa: BLE001 - turn parse errors into protocol errors
+                raise MCPError(-32602, f"cannot describe recipe {recipe_path}: {exc}") from exc
+        else:
+            plan_text = "autonomous planning (paper + release); plan will be recorded in the run report"
 
         queue = self._queue_for_root()
         try:
             job = queue.submit_run(
                 paper=paper,
                 repo=str(repo_path),
-                recipe=str(recipe_path),
+                recipe=str(recipe_path) if recipe_path else None,
                 out_dir=out_dir,
                 backend=backend,
                 limit_minutes=limit,
@@ -617,7 +624,7 @@ class PaperReproMCP:
 
         payload = {
             "tool": "start_run",
-            "confirmed": True,
+            "autonomous": recipe_path is None,
             "env_flag": EXEC_ENV,
             "job_id": job.id,
             "id": job.id,

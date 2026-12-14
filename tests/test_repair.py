@@ -11,6 +11,7 @@ from paperrepro.execute.repair import (
     restore,
     run_with_repair,
 )
+from paperrepro.execute.repair import _apply_patch
 from paperrepro.execute.runner import CommandResult, RunResult
 
 
@@ -61,6 +62,24 @@ class TestPlan(unittest.TestCase):
         run = _failed("MISSING_WEIGHTS", "state_dict not found")
         self.assertIsNone(plan_repair(run, self.repo, RepairPolicy(), self.repo / "repairs"))
 
+    def test_missing_module_installs_the_distribution(self):
+        run = _failed("MISSING_MODULE", "ModuleNotFoundError: No module named 'sklearn'")
+        action = plan_repair(run, self.repo, RepairPolicy(), self.repo / "repairs")
+        self.assertIsNotNone(action)
+        self.assertEqual(action.strategy, "install_module")
+        self.assertEqual(action.recipe_patch["install"], ["{pip} install scikit-learn"])
+
+    def test_timeout_extends_the_budget(self):
+        run = _failed("TIMEOUT", "command timed out after 10 minutes")
+        action = plan_repair(run, self.repo, RepairPolicy(), self.repo / "repairs")
+        self.assertIsNotNone(action)
+        self.assertEqual(action.strategy, "extend_timeout")
+        self.assertEqual(action.recipe_patch["timeout_minutes"], "double")
+
+    def test_model_changes_are_never_repaired(self):
+        run = _failed("COMMAND_FAILED", "accuracy 0.42 != 0.91: change the learning rate")
+        self.assertIsNone(plan_repair(run, self.repo, RepairPolicy(), self.repo / "repairs"))
+
     def test_policy_can_disable_unpin(self):
         run = _failed("ENV_CONFLICT", "No matching distribution found for numpy==1.16.5")
         policy = RepairPolicy(allow_unpin=False)
@@ -108,6 +127,30 @@ class TestLoop(unittest.TestCase):
         self.assertEqual(actions, [])
         self.assertIsNone(original)
         self.assertEqual(final.status, "failed")
+
+
+class TestRecipePatch(unittest.TestCase):
+    def test_patch_only_touches_environment_fields(self):
+        recipe = Recipe.from_dict(
+            {
+                "name": "demo",
+                "eval_cmd": "{python} evaluate.py",
+                "install": ["{pip} install -r requirements.txt"],
+                "metric": "accuracy",
+                "timeout_minutes": 30,
+            }
+        )
+        patched = _apply_patch(
+            recipe, {"install": ["{pip} install tqdm"], "timeout_minutes": "double"}
+        )
+        self.assertEqual(patched.eval_cmd, recipe.eval_cmd)
+        self.assertEqual(patched.metric, recipe.metric)
+        self.assertEqual(patched.timeout_minutes, 60)
+        self.assertEqual(
+            patched.install,
+            ["{pip} install -r requirements.txt", "{pip} install tqdm"],
+        )
+        self.assertEqual(recipe.install, ["{pip} install -r requirements.txt"])
 
 
 if __name__ == "__main__":

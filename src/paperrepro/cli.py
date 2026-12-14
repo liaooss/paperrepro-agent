@@ -11,12 +11,12 @@ from pathlib import Path
 from .version import __version__
 from .api import assess
 from .config import Settings
-from .execute.case import run_case
-from .execute.recipe import RecipeError, load_recipe
+from .execute.case import plan_case, run_case
+from .execute.repair import MAX_ATTEMPTS
+from .execute.recipe import RecipeError
 from .execute.report import render_run_console
 from .ingest.paper import IngestError
 from .plan import PlanError
-from .plan.infer import describe as describe_plan
 from .risk.rules import RULES
 from .verdict.report import render_console
 
@@ -83,7 +83,10 @@ def build_parser() -> argparse.ArgumentParser:
     qs = qsub.add_parser("submit", help="enqueue a reproduction run")
     qs.add_argument("paper")
     qs.add_argument("--repo", required=True)
-    qs.add_argument("--recipe", required=True)
+    qs.add_argument("--recipe", default="", help="optional reviewed recipe; plan automatically when omitted")
+    qs.add_argument(
+        "--auto", action="store_true", help="force deterministic planning for the queued run"
+    )
     qs.add_argument("--out", default="")
     qs.add_argument("--backend", default="local", choices=["local", "conda", "docker"])
     qs.add_argument("--domain", default="auto")
@@ -106,10 +109,15 @@ def build_parser() -> argparse.ArgumentParser:
     rp = sub.add_parser("run", help="execute a recipe and compare measured numbers with the paper")
     rp.add_argument("paper", help="paper file or URL (arXiv abs/ar5iv/PDF)")
     rp.add_argument("--repo", required=True, help="local checkout or git URL of the release")
-    rp.add_argument("--recipe", default="", help="recipe JSON/YAML; omit with --auto to infer one")
-    rp.add_argument("--auto", action="store_true", help="infer the plan from the repository")
-    rp.add_argument("--yes", action="store_true", help="confirm executing an inferred plan")
-    rp.add_argument("--plan-only", action="store_true", help="print the inferred plan and stop")
+    rp.add_argument("--recipe", default="", help="optional reviewed recipe; omitted plans are generated automatically")
+    rp.add_argument("--auto", action="store_true", help="force deterministic planning (no LLM proposal)")
+    rp.add_argument("--yes", action="store_true", help="accepted for compatibility; planning is automatic")
+    rp.add_argument(
+        "--manual",
+        action="store_true",
+        help="restore the reviewed-plan gate: require --recipe, or --auto with --yes",
+    )
+    rp.add_argument("--plan-only", action="store_true", help="print the planned recipe and stop")
     rp.add_argument("--orchestrated", action="store_true", help="run through the task state machine")
     rp.add_argument("--task-store", default=".paperrepro-tasks", help="orchestration task store")
     rp.add_argument(
@@ -181,18 +189,25 @@ def cmd_rules(_args: argparse.Namespace) -> int:
 
 
 def cmd_run(args: argparse.Namespace) -> int:
-    if not args.recipe and not args.auto:
-        print("error: pass --recipe FILE, or --auto to infer a plan", file=sys.stderr)
+    settings = Settings.from_env()
+    # --manual restores the reviewed-plan gate; otherwise planning is automatic.
+    if args.manual and not args.recipe and not args.auto:
+        print("error: --manual requires --recipe FILE, or --auto with --yes", file=sys.stderr)
         return 1
 
     stem = Path(args.recipe).stem if args.recipe else "auto"
     out = args.out or f"runs/{stem}"
     last_assessment = None
     try:
-        if args.plan_only and args.recipe:
-            # A curated recipe is already a plan: showing it must never start
-            # the container build or the evaluation.
-            print(describe_plan(load_recipe(args.recipe)))
+        if args.plan_only:
+            text, _ = plan_case(
+                args.paper,
+                args.repo,
+                recipe_path=args.recipe or None,
+                auto=args.auto,
+                settings=settings,
+            )
+            print(text)
             return 0
 
         def invoke(**kwargs):
@@ -205,10 +220,12 @@ def cmd_run(args: argparse.Namespace) -> int:
                 limit_minutes=args.limit_minutes,
                 gpu=args.gpu,
                 auto=args.auto,
-                # --plan-only is a review step even when --yes was also given.
-                confirmed=args.yes and not args.plan_only,
+                confirmed=args.yes,
                 repair=not args.no_repair,
                 domain=args.domain,
+                autonomous=not args.manual,
+                settings=settings,
+                max_repairs=settings.autonomy_max_repairs if not args.manual else MAX_ATTEMPTS,
                 **kwargs,
             )
 
@@ -233,7 +250,11 @@ def cmd_run(args: argparse.Namespace) -> int:
                 store.append_event(
                     _task.id, "RUNNING", "execution attempt started", attempt=attempt
                 )
-                result = invoke()
+                recipe_data = _task.metadata.get("planned_recipe") if not args.recipe else None
+                if isinstance(recipe_data, dict) and recipe_data.get("eval_cmd"):
+                    result = invoke(recipe_dict=recipe_data)
+                else:
+                    result = invoke()
                 last_assessment = result
                 store.append_event(
                     _task.id,
@@ -376,6 +397,7 @@ def cmd_queue(args: argparse.Namespace) -> int:
                 domain=args.domain,
                 limit_minutes=args.limit_minutes,
                 gpu=args.gpu,
+                auto=getattr(args, "auto", False),
             )
         except ValueError as exc:
             print(f"error: {exc}", file=sys.stderr)

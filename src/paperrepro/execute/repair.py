@@ -26,9 +26,36 @@ __all__ = ["RepairAction", "RepairPolicy", "plan_repair", "run_with_repair", "MA
 
 MAX_ATTEMPTS = 2
 
-# Only failures about the environment, a missing directory or a reviewed API
-# relocation. Model, loss and training-parameter changes are never repairable.
-_REPAIRABLE = {"ENV_CONFLICT", "COMMAND_FAILED", "API_RENAME"}
+# Only failures about the environment, a missing directory, a missing module,
+# a timeout or a reviewed API relocation. Model, loss and training-parameter
+# changes are never repairable: a repaired run must still be the paper's method.
+_REPAIRABLE = {
+    "ENV_CONFLICT",
+    "COMMAND_FAILED",
+    "API_RENAME",
+    "MISSING_MODULE",
+    "TIMEOUT",
+}
+
+# Well-known import-name -> distribution-name mappings. Unknown modules fall
+# back to the import name, which pip resolves in most cases.
+_MODULE_TO_PACKAGE = {
+    "sklearn": "scikit-learn",
+    "cv2": "opencv-python",
+    "yaml": "PyYAML",
+    "PIL": "Pillow",
+    "torchvision": "torchvision",
+    "scipy": "scipy",
+    "numpy": "numpy",
+    "pandas": "pandas",
+    "matplotlib": "matplotlib",
+    "tqdm": "tqdm",
+    "requests": "requests",
+}
+
+_MISSING_MODULE = re.compile(
+    r"No module named\s+['\"]*(?P<module>[A-Za-z_][\w.]*)"
+)
 
 _NO_MATCHING = re.compile(r"No matching distribution found for ([A-Za-z0-9_.\-]+)==([^\s;]+)")
 _MISSING_PATH = re.compile(
@@ -45,6 +72,8 @@ class RepairPolicy:
     allow_unpin: bool = True
     allow_mkdir: bool = True
     allow_api_rename: bool = True
+    allow_install: bool = True
+    allow_timeout: bool = True
 
 
 @dataclass
@@ -55,6 +84,9 @@ class RepairAction:
     detail: str
     patch_path: str = ""
     backup_path: str = ""
+    # Environment-only recipe changes: {"install": [cmd, ...], "timeout_minutes": int}.
+    # Never touches metric, eval_cmd, data or any model/training parameter.
+    recipe_patch: dict = field(default_factory=dict)
     ok: bool = False
 
     def to_dict(self) -> dict:
@@ -65,6 +97,7 @@ class RepairAction:
             "detail": self.detail,
             "patch_path": self.patch_path,
             "backup_path": self.backup_path,
+            "recipe_patch": dict(self.recipe_patch),
             "ok": self.ok,
         }
 
@@ -180,6 +213,29 @@ def plan_repair(run: RunResult, workdir: Path, policy: RepairPolicy, patch_dir: 
             backup_path=patch.backup_path,
         )
 
+    if diagnosis.kind == "MISSING_MODULE" and policy.allow_install:
+        match = _MISSING_MODULE.search(text)
+        if match:
+            module = match.group("module")
+            package = _MODULE_TO_PACKAGE.get(module, module)
+            if re.fullmatch(r"[A-Za-z0-9_.\-]+", package):
+                return RepairAction(
+                    attempt=0,
+                    failure="MISSING_MODULE",
+                    strategy="install_module",
+                    detail=f"missing import '{module}' -> installing distribution '{package}'",
+                    recipe_patch={"install": ["{pip} install " + package]},
+                )
+
+    if diagnosis.kind == "TIMEOUT" and policy.allow_timeout:
+        return RepairAction(
+            attempt=0,
+            failure="TIMEOUT",
+            strategy="extend_timeout",
+            detail="evaluation exceeded the time limit; doubling the wall-clock budget for one retry",
+            recipe_patch={"timeout_minutes": "double"},
+        )
+
     if run.failure not in _REPAIRABLE:
         return None
 
@@ -221,6 +277,27 @@ def restore(actions: list[RepairAction], workdir: Path) -> None:
             continue
 
 
+def _apply_patch(recipe: Recipe, patch: dict) -> Recipe:
+    """Apply an environment-only patch, returning a new Recipe.
+
+    Only ``install`` and ``timeout_minutes`` may change. The evaluation
+    command, metric, data steps and every model/training parameter stay
+    identical to the recipe the researcher reviewed.
+    """
+    if not patch:
+        return recipe
+    fields = recipe.to_dict()
+    extra = patch.get("install") or []
+    if isinstance(extra, list) and extra:
+        fields["install"] = list(recipe.install) + [str(cmd) for cmd in extra]
+    timeout = patch.get("timeout_minutes")
+    if timeout == "double":
+        fields["timeout_minutes"] = min(recipe.timeout_minutes * 2, 1440)
+    elif isinstance(timeout, int) and timeout > 0:
+        fields["timeout_minutes"] = min(timeout, 1440)
+    return Recipe.from_dict(fields)
+
+
 def run_with_repair(
     recipe: Recipe,
     workdir: Path,
@@ -245,6 +322,7 @@ def run_with_repair(
 
     actions: list[RepairAction] = []
     current = original
+    active = recipe
     try:
         for attempt in range(1, policy.max_attempts + 1):
             if attempt > 1 and current.status != "ok" and current.failure not in _REPAIRABLE:
@@ -254,9 +332,10 @@ def run_with_repair(
                 break
             action.attempt = attempt
             actions.append(action)
+            active = _apply_patch(active, action.recipe_patch)
 
             current = execute_recipe(
-                recipe,
+                active,
                 workdir=workdir,
                 out_dir=out_dir / f"attempt-{attempt + 1}",
                 backend_name=backend_name,

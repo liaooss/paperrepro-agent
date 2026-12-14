@@ -7,7 +7,14 @@
 **给它一篇论文，再给它声称实现了这篇论文的代码。它会真的把代码跑起来，把实测数字和论文里的数字放在一起比，然后告诉你这篇论文能不能当基线——每一个数字都能追回到某一行日志。**
 
 ```bash
-paperrepro run paper.tex --repo https://github.com/author/release --recipe recipe.json
+# 只给论文和代码地址：自动规划、执行、验证并生成评价报告
+paperrepro run https://arxiv.org/abs/xxxx.xxxxx --repo https://github.com/author/release
+
+# 先看自动生成的计划而不执行
+paperrepro run paper.tex --repo ./code --plan-only
+
+# 需要人工把关时用 --manual（旧行为）
+paperrepro run paper.tex --repo ./code --recipe recipe.json --manual
 ```
 
 ```
@@ -20,7 +27,7 @@ time      0.6 min   disk 1.7 GB
 advice    use as a baseline
 ```
 
-当前版本 **0.14.0**，332 个测试，CI 全绿。
+当前版本 **0.15.0**，344 个测试，CI 全绿。
 
 ---
 
@@ -59,14 +66,17 @@ pip install -e .            # 只用标准库，没有第三方运行时依赖
 # 静态评估：这篇论文值不值得尝试复现
 paperrepro assess examples/demo/paper.md --repo examples/demo/code --smoke
 
-# 真实执行：使用人工审过的 recipe，拿到真实数字
-paperrepro run https://ar5iv.labs.arxiv.org/html/1910.01108 \
-  --repo https://github.com/huggingface/transformers \
-  --recipe examples/cases/distilbert-sst2/recipe.json
+# 全自动：只给论文和代码地址，自动规划/执行/验证/评价
+paperrepro run https://arxiv.org/abs/2010.01412 --repo https://github.com/google-research/sam
 
-# 真实执行：先推断计划，人工看一眼，再确认执行
-paperrepro run https://arxiv.org/abs/2010.01412 --repo https://github.com/google-research/sam --auto --plan-only
-paperrepro run https://arxiv.org/abs/2010.01412 --repo https://github.com/google-research/sam --auto --yes
+# 全自动但先只看计划（不执行）——对不可信仓库建议先做这一步
+paperrepro run https://arxiv.org/abs/2010.01412 --repo https://github.com/google-research/sam --plan-only
+
+# 确定性别规划（不调用 LLM）；仍无需 --yes
+paperrepro run paper.pdf --repo ./code --auto
+
+# 人工把关：显式 recipe + --manual 恢复旧的确认闸门
+paperrepro run paper.tex --repo ./code --recipe recipe.json --manual
 
 # 自主编排 + 领域适配器
 paperrepro run paper.pdf --repo ./code --orchestrated --domain auto --task-store .paperrepro-tasks
@@ -80,6 +90,7 @@ paperrepro task TASK_ID --events
 paperrepro adapters
 
 # 异步队列：提交、查看、读日志、取消（CLI/MCP/Web 共用）
+paperrepro queue --root runs/.queue submit paper.pdf --repo ./code                # 自主规划
 paperrepro queue --root runs/.queue submit paper.pdf --repo ./code --recipe recipe.json
 paperrepro queue --root runs/.queue list
 paperrepro queue --root runs/.queue status JOB_ID --logs
@@ -94,7 +105,9 @@ paperrepro queue --root runs/.queue cancel JOB_ID
 | MCP | `paperrepro mcp` | 通过 stdio JSON-RPC 查证据、提交任务、读日志、取消任务 |
 | 网页 | `paperrepro web --runs runs/` | 提交任务、看实时日志、任务/对比图/报告中心，默认只绑 `127.0.0.1` |
 
-MCP 默认只暴露只读工具。`start_run` 及 `get_run_status`/`get_run_logs`/`cancel_run` 等队列工具必须显式开启 `PAPERREPRO_MCP_ALLOW_EXECUTE=1`；`start_run` 还要求 `confirm=true` 和已存在的 recipe/paper/repo。提交后立即返回 job id，实际执行由共享队列的后台 worker 完成；工具不接受任意命令字符串，也不经过 shell。
+自主运行由 LLM 提出与仓库证据绑定的计划，无效或不安全的提议会回退到确定性规划器；计划来源、理由、证据与警告都写进 `results.json`。要恢复"人工审过才执行"的旧行为，设 `PAPERREPRO_AUTONOMY=0` 或用 `--manual`；要强制只用 LLM，设 `PAPERREPRO_AUTONOMY_LLM_REQUIRED=1`。修复只改环境与超时，绝不改模型、损失或训练参数。
+
+MCP 默认只暴露只读工具；`start_run`/`cancel_run` 需显式开启 `PAPERREPRO_MCP_ALLOW_EXECUTE=1`。`start_run` 不再要求 `confirm=true`，recipe 可选（省略即自主规划），paper/repo 必填。提交后立即返回 job id，实际执行由共享队列的后台 worker 完成；工具不接受任意命令字符串，也不经过 shell。Web `/api/queue` 同样支持省略 recipe 的自主提交，仅绑 `127.0.0.1`。
 
 ```bash
 paperrepro mcp                 # 标准输入输出上的 JSON-RPC 2.0

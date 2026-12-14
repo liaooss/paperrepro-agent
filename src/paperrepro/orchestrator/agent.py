@@ -329,6 +329,12 @@ class Orchestrator:
             summaries = {}
             task.metadata["agents"] = summaries
         summaries[role] = result.summary
+        # A planned recipe is durable output, not just prose: let the runner
+        # execute exactly what the planning agent decided.
+        if role == "experiment_planner" and isinstance(result.data, dict):
+            recipe_data = result.data.get("recipe_dict")
+            if isinstance(recipe_data, dict) and recipe_data.get("eval_cmd"):
+                task.metadata["planned_recipe"] = recipe_data
 
         self.store.append_event(
             task.id,

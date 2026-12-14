@@ -4,6 +4,47 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.15.0] - 2026-12-14
+
+Full autonomous operation: a paper and a code address are now enough to plan,
+execute, verify and evaluate a reproduction. This is an intentional change to
+the safety model — inferred plans execute without `--yes` by default. Set
+`PAPERREPRO_AUTONOMY=0` (or pass `--manual`) to restore the reviewed-plan gate.
+
+### Added
+
+- `plan/autonomous.py`: an LLM proposes a repository-grounded recipe from the
+  extracted paper claims and code evidence; every command and metric is
+  validated against the repository and an ungrounded proposal silently falls
+  back to the deterministic planner. Provenance (source, rationale, evidence,
+  warnings, `llm_used`) is stored in `results.json` and the run report.
+- The `experiment_planner` role now uses the autonomous planner, and the
+  orchestrator persists its planned recipe as `planned_recipe` so the runner
+  executes exactly what the agent decided.
+- Adaptive repair: `MISSING_MODULE` installs the mapped distribution and
+  `TIMEOUT` extends the wall-clock budget for one retry. Recipe patches touch
+  only `install`/`timeout_minutes`; the evaluation command, metric and every
+  model/training parameter stay untouched.
+- CLI: `paperrepro run <paper> --repo <code>` needs no recipe or `--yes`;
+  `--plan-only` prints the plan; `--manual` restores the old gate; `--auto`
+  forces deterministic planning. Queue submit, MCP `start_run` and Web
+  `/api/queue` accept submissions without a recipe.
+- Six new tests in `tests/test_autonomy.py` plus repair/MCP/Web coverage.
+
+### Changed
+
+- MCP `start_run` no longer requires `confirm=true`; the server-level
+  `PAPERREPRO_MCP_ALLOW_EXECUTE=1` remains the single service gate, and
+  arbitrary command strings from callers are still rejected.
+- `queue submit --recipe` is now optional; queued workers plan autonomously.
+
+### Risk notes
+
+- An autonomous run executes commands proposed by an LLM and validated only
+  against repository evidence. Review the plan with `--plan-only` on untrusted
+  releases. Shell metacharacters are stripped from model proposals, and the
+  "never change the science" repair invariant is preserved.
+
 ## [0.14.0] - 2026-12-14
 
 Twelve more executed cases and the 20-release benchmark this project set as a

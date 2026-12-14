@@ -191,9 +191,9 @@ repaired attempt.
 | Area | Current behaviour | Fix direction |
 |---|---|---|
 | Claim extraction | tables need a metric column; GLUE-style tables fall back to a declared `target` | parse captions and column groups |
-| Planning | only conventional README/entry-point layouts | LLM-assisted plan with human confirmation |
+| Planning | LLM proposes a repo-grounded recipe with deterministic fallback; provenance is recorded. Non-conventional layouts still need a recipe | richer repository grounding; confirm-before-run for untrusted sources |
 | Audit precision | 10 families; config plus `argparse`/function defaults, not call-site keywords | AST audit of call-site keyword defaults |
-| Failure repair | `unpin`, `mkdir` and reviewed `api_rename`; other kinds remain diagnostic | more reviewed symbol maps only |
+| Failure repair | `unpin`, `mkdir`, reviewed `api_rename`, `install_module`, `extend_timeout`; model/loss/training parameters are never changed | more reviewed symbol maps only |
 | Domain validation | five adapters, each with a committed real case (NLP, CV, time series, graph learning, scientific ML; plus a clinical failure case) | none outstanding |
 | Static smoke | `--smoke` compiles sources and checks manifests; it does not execute the paper | never describe smoke as reproduction |
 

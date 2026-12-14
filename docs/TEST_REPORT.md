@@ -6,7 +6,7 @@ Last run: 2026-12-14, local Windows 11 / Python 3.14.8, and GitHub Actions
 ## Summary
 
 ```
-Ran 332 tests in ~96s
+Ran 344 tests in ~112s
 OK
 ```
 
@@ -27,7 +27,9 @@ need an interpreter create a throw-away virtualenv.
 | Static report/API | 9 | sections present, evidence pointers, JSON schema, plan checkboxes |
 | CLI | 14 | exit codes, plan-only safety, batch and queue commands, error paths |
 | Recipe | 7 | validation, defaults, shipped recipe |
+| Autonomous planning | 6 | grounded LLM proposals, deterministic fallback, unsafe-command rejection, LLM-required error, serialisation |
 | Execution runner + acquisition | 13 | command order, failure classification (incl. HTTP 404 -> DATA_UNAVAILABLE), PDF/tar safety, adapter metric integration |
+| Adaptive repair | 5 extra | install_module, extend_timeout, no-science-change guarantee, environment-only recipe patch |
 | Metric parsing | 6 | regex precedence, JSON lines, generic scan, percent conversion |
 | Comparison | 10 | fraction/point normalisation in both directions, MATCH/CLOSE/MISMATCH/NOT_RUN |
 | Viability | 6 | dimension completeness, penalties, missing-asset verdict |

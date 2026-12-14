@@ -44,6 +44,17 @@ class Settings:
     llm_timeout: int = DEFAULT_LLM_TIMEOUT
     llm_cache_dir: str = ""
 
+    # Autonomous end-to-end operation. When enabled (the default) a run with
+    # only a paper and a code address plans and executes without --yes. Set
+    # PAPERREPRO_AUTONOMY=0 to restore the reviewed-recipe gate.
+    autonomy_enabled: bool = True
+    # When true, a run without an LLM refuses to start instead of falling
+    # back to deterministic planning. Off by default so the engine still works
+    # in an offline CI environment.
+    autonomy_llm_required: bool = False
+    # Upper bound on adaptive repair attempts taken by an autonomous run.
+    autonomy_max_repairs: int = 3
+
     @classmethod
     def from_env(cls) -> "Settings":
         return cls(
@@ -67,6 +78,9 @@ class Settings:
             ),
             llm_timeout=_env_int("PAPERREPRO_LLM_TIMEOUT", DEFAULT_LLM_TIMEOUT),
             llm_cache_dir=os.environ.get("PAPERREPRO_CACHE_DIR", ""),
+            autonomy_enabled=_env_bool("PAPERREPRO_AUTONOMY", True),
+            autonomy_llm_required=_env_bool("PAPERREPRO_AUTONOMY_LLM_REQUIRED", False),
+            autonomy_max_repairs=_env_int("PAPERREPRO_AUTONOMY_MAX_REPAIRS", 3),
         )
 
     @property

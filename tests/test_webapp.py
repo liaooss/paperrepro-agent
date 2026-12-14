@@ -293,6 +293,26 @@ class TestServer(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn(job["id"], {row["id"] for row in json.loads(listing)})
 
+    def test_post_queue_allows_autonomous_submission(self):
+        seen = {}
+
+        def fake_submit_run(**kwargs):
+            seen.update(kwargs)
+            return self.server.queue.submit(
+                [sys.executable, "-c", "print('ok')"], kind="run"
+            )
+
+        payload = {
+            "paper": str(self.root / "paper.md"),
+            "repo": str(self.root / "repo"),
+            "auto": True,
+        }
+        with mock.patch.object(self.server.queue, "submit_run", side_effect=fake_submit_run):
+            status, body, _ = self._post("/api/queue", payload)
+        self.assertEqual(status, 201, body)
+        self.assertIsNone(seen.get("recipe"))
+        self.assertTrue(seen.get("auto"))
+
     def test_post_queue_rejects_arbitrary_commands(self):
         for field in ("command", "argv", "shell"):
             payload = {

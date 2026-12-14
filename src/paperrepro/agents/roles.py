@@ -18,6 +18,8 @@ from ..execute.status import BLOCKING_FAILURES
 from ..extract.claims import extract_claims
 from ..ingest.paper import load_paper
 from ..ingest.repo import scan_repo
+from ..config import Settings
+from ..plan.autonomous import autonomous_plan
 from ..plan.infer import PlanError, infer_recipe
 from .base import AgentContext, AgentResult, BaseAgent
 
@@ -413,12 +415,27 @@ class ExperimentPlannerAgent(BaseAgent):
     def run(self, context: AgentContext) -> AgentResult:
         recipe = _context_value(context, "recipe")
         plan_error = ""
+        plan_source = "curated" if recipe is not None else ""
+        plan_rationale = ""
         if recipe is None:
             doc = _load_doc(context)
             scan = _load_scan(context)
             if doc is not None and scan is not None:
                 try:
-                    recipe = infer_recipe(doc, scan)
+                    if context.get("autonomous", True):
+                        result = autonomous_plan(
+                            doc,
+                            scan,
+                            list(context.claims or []),
+                            name=_text(_get(context.prior, "name"), "auto"),
+                            settings=Settings.from_env(),
+                        )
+                        recipe = result.recipe
+                        plan_source = result.source
+                        plan_rationale = result.rationale
+                    else:
+                        recipe = infer_recipe(doc, scan)
+                        plan_source = "inferred"
                 except PlanError as exc:
                     plan_error = str(exc)
                     recipe = None
@@ -439,7 +456,7 @@ class ExperimentPlannerAgent(BaseAgent):
 
         name = _text(_get(recipe, "name", "recipe"), "recipe")
         command = _text(_get(recipe, "eval_cmd", ""))
-        source = _text(_get(recipe, "source", "unknown"), "unknown")
+        source = plan_source or _text(_get(recipe, "source", "unknown"), "unknown")
         metric = _text(_get(recipe, "metric", ""))
         notes = _text(_get(recipe, "notes", ""))
         missing: list[str] = []
@@ -449,7 +466,10 @@ class ExperimentPlannerAgent(BaseAgent):
             missing.append("metric")
 
         findings: list[str] = []
-        needs_confirmation = source.lower() != "curated" or MANUAL_NOTE in notes.lower()
+        autonomous = bool(context.get("autonomous", True))
+        needs_confirmation = (not autonomous and source.lower() != "curated") or (
+            MANUAL_NOTE in notes.lower() and not autonomous
+        )
         if needs_confirmation:
             findings.append(f"{MANUAL_NOTE}: recipe source is '{source}'")
         if notes:
@@ -485,6 +505,9 @@ class ExperimentPlannerAgent(BaseAgent):
                 "data_steps": [_text(item) for item in _seq(_get(recipe, "data", []))],
                 "missing": missing,
                 "manual_confirmation": needs_confirmation or bool(missing),
+                "plan_source": source,
+                "plan_rationale": plan_rationale,
+                "recipe_dict": asdict(recipe) if is_dataclass(recipe) else {},
             },
         )
 

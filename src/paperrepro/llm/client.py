@@ -52,6 +52,31 @@ Evidence snippets:
 Return JSON: {{"dataset": "...", "evidence_id": "..."}}
 """
 
+_PLAN_PROMPT = """You are planning an experiment from a paper and the code release that claims to
+implement it. All evidence below was extracted deterministically. Propose the commands that
+would measure the paper's headline claim with this release.
+
+Rules:
+- `eval_cmd` must invoke a file or module that appears in the repository evidence. Never invent
+  a path that is not listed. Use {{python}} for the environment interpreter and {{pip}} for pip.
+- `install` and `data` are lists of shell commands, each grounded in a manifest or a repository
+  file. Keep them empty when the repository already contains everything needed.
+- `metric` must be one of the metric names in the evidence.
+- `target` is the paper's value to check, with the paper location it came from.
+- `rationale` is a short explanation of why these commands test the claim.
+- `evidence` is a list of short strings naming the evidence that supports each choice.
+- Return an empty eval_cmd if the evidence is insufficient; do not guess.
+
+Repository evidence:
+{evidence}
+
+Paper claims:
+{claims}
+
+Return JSON with keys: eval_cmd, install, data, metric, metric_regex, timeout_minutes,
+tolerance_abs, target, rationale, evidence.
+"""
+
 
 class LLMClient:
     """Minimal OpenAI-compatible chat client with an on-disk cache."""
@@ -122,6 +147,20 @@ class LLMClient:
             return ""
         summary = str(data.get("summary", "")).strip()
         return summary if 20 <= len(summary) <= 1200 else ""
+
+    def plan_recipe(self, evidence: str, claims: str) -> dict[str, Any] | None:
+        """Propose a recipe from real extracted evidence.
+
+        The caller validates the proposal against the repository before anything
+        is executed; this method only shapes the model's output.
+        """
+        if not self.available:
+            return None
+        data = self._chat_json(
+            _PLAN_PROMPT.format(evidence=evidence[:6000], claims=claims[:4000]),
+            max_tokens=900,
+        )
+        return data
 
     def suggest_dataset(self, claim, evidence_ids: set[str]) -> str:
         """Fill a missing dataset only when the model cites evidence we gave it."""

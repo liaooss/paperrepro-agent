@@ -147,12 +147,13 @@ class TaskQueue:
         self,
         paper: str,
         repo: str,
-        recipe: str,
+        recipe: str | None = None,
         out_dir: str | Path | None = None,
         backend: str = "local",
         limit_minutes: int | None = None,
         gpu: bool = False,
         domain: str = "auto",
+        auto: bool = False,
     ) -> QueueJob:
         """Validate inputs and enqueue a fixed `paperrepro run` argv."""
         if backend not in {"local", "conda", "docker"}:
@@ -163,8 +164,8 @@ class TaskQueue:
             raise ValueError("limit_minutes must be an integer between 1 and 1440")
         if not isinstance(gpu, bool):
             raise ValueError("gpu must be a boolean")
-        recipe_path = Path(recipe).expanduser().resolve()
-        if not recipe_path.is_file():
+        recipe_path = Path(recipe).expanduser().resolve() if recipe else None
+        if recipe_path is not None and not recipe_path.is_file():
             raise ValueError(f"recipe file not found: {recipe_path}")
         repo_path = Path(repo).expanduser().resolve()
         if not repo_path.is_dir():
@@ -192,19 +193,24 @@ class TaskQueue:
             str(paper),
             "--repo",
             str(repo_path),
-            "--recipe",
-            str(recipe_path),
-            "--out",
-            str(target),
-            "--yes",
-            "--json",
-            "--quiet",
-            "--orchestrated",
-            "--domain",
-            domain,
-            "--task-store",
-            str(self.root.parent / ".paperrepro-tasks"),
         ]
+        if recipe_path is not None:
+            argv.extend(["--recipe", str(recipe_path)])
+        if auto:
+            argv.append("--auto")
+        argv.extend(
+            [
+                "--out",
+                str(target),
+                "--json",
+                "--quiet",
+                "--orchestrated",
+                "--domain",
+                domain,
+                "--task-store",
+                str(self.root.parent / ".paperrepro-tasks"),
+            ]
+        )
         if backend != "local":
             argv.extend(["--backend", backend])
         if limit_minutes is not None:
@@ -217,7 +223,7 @@ class TaskQueue:
             metadata={
                 "paper": str(paper),
                 "repo": str(repo_path),
-                "recipe": str(recipe_path),
+                "recipe": str(recipe_path) if recipe_path else "",
                 "out_dir": str(target),
                 "backend": backend,
                 "domain": domain,

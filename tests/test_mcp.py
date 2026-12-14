@@ -335,19 +335,20 @@ class TestStartRun(_EnvMixin, unittest.TestCase):
             self.assertEqual(response["error"]["code"], -32602)
             self.assertIn("disabled", response["error"]["message"])
 
-    def test_opt_in_registers_execution_tools_and_requires_confirmation(self):
+    def test_opt_in_registers_execution_tools_and_validates_inputs(self):
         os.environ[EXEC_ENV] = "1"
         server = PaperReproMCP()
         self.assertEqual(self._names(server), READ_ONLY_TOOLS | EXEC_TOOLS)
-        for name, args in (
-            ("start_run", {"recipe": "x", "paper": "p", "repo": "r"}),
-            ("start_run", {**self.args, "confirm": False}),
-            ("cancel_run", {"job_id": "a" * 12}),
-            ("cancel_run", {"job_id": "a" * 12, "confirm": False}),
+        # start_run no longer needs confirm=true, but still validates inputs.
+        for name, args, expected in (
+            ("start_run", {"recipe": "x", "paper": "p", "repo": "r"}, "recipe file not found"),
+            ("start_run", {"paper": "p", "repo": "r"}, "repo directory not found"),
+            ("cancel_run", {"job_id": "a" * 12}, "confirm=true"),
+            ("cancel_run", {"job_id": "a" * 12, "confirm": False}, "confirm=true"),
         ):
             response = self._call(server, name, args)
             self.assertEqual(response["error"]["code"], -32602)
-            self.assertIn("confirm=true", response["error"]["message"])
+            self.assertIn(expected, response["error"]["message"])
 
     def test_rejects_arbitrary_commands_and_unknown_args(self):
         os.environ[EXEC_ENV] = "1"
@@ -391,7 +392,8 @@ class TestStartRun(_EnvMixin, unittest.TestCase):
                 {**self.args, "limit_minutes": 5, "gpu": True},
             )
         self.assertEqual(payload["tool"], "start_run")
-        self.assertTrue(payload["confirmed"])
+        self.assertFalse(payload["autonomous"])
+        self.assertNotIn("confirmed", payload)
         self.assertEqual(payload["state"], "queued")
         self.assertTrue(payload["queued"])
         self.assertTrue(payload["job_id"])
@@ -414,6 +416,22 @@ class TestStartRun(_EnvMixin, unittest.TestCase):
         self.assertEqual(len(jobs), 1)
         self.assertEqual(jobs[0].id, payload["job_id"])
         self.assertEqual(jobs[0].state, "queued")
+
+    def test_autonomous_start_run_without_recipe(self):
+        os.environ[EXEC_ENV] = "1"
+        server = PaperReproMCP()
+        stderr = io.StringIO()
+        with patch.object(TaskQueue, "start") as starter, redirect_stderr(stderr):
+            payload = self._result(
+                server,
+                "start_run",
+                {"paper": str(self.paper), "repo": str(self.repo)},
+            )
+        self.assertTrue(payload["autonomous"])
+        self.assertNotIn("--recipe", payload["argv"])
+        self.assertIn("autonomous planning", payload["plan"])
+        self.assertEqual(payload["state"], "queued")
+        starter.assert_called_once()
 
     def test_status_logs_list_and_cancel(self):
         os.environ[EXEC_ENV] = "1"

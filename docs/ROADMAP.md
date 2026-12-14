@@ -1,6 +1,16 @@
 # Roadmap
 
-Status as of 2026-12-14 (0.14.0). Phases follow `docs/PROJECT_PLAN.md`.
+Status as of 2026-12-14 (0.15.0). Phases follow `docs/PROJECT_PLAN.md`.
+
+## 0.15.0 - full autonomous operation (done)
+
+- `paperrepro run <paper> --repo <code>` now plans, executes, verifies and
+  evaluates with no recipe and no `--yes`. The planner agent's recipe is the
+  one the runner executes; provenance is recorded in `results.json`.
+- LLM proposals are grounded against repository evidence with a deterministic
+  fallback; `PAPERREPRO_AUTONOMY=0` / `--manual` restores the reviewed-plan gate.
+- Adaptive repair adds `install_module` and `extend_timeout`; the science is
+  never auto-modified. Queue/MCP/Web submissions accept an omitted recipe.
 
 ## 0.12.0 - runnable autonomy and live queue (done)
 

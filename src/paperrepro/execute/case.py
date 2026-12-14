@@ -13,12 +13,13 @@ from typing import Any
 from ..adapters import detect_domain, get_adapter, resolve_domain
 from ..align import link_claims
 from ..audit import audit_parameters
+from ..config import Settings
 from ..evaluation import evaluate as evaluate_research
 from ..evaluation import render_evaluation_markdown
 from ..extract import extract_claims
 from ..ingest import load_paper, scan_repo
 from ..models import Claim, Evidence, Finding, PaperDoc, RepoScan, SmokeReport
-from ..plan import PlanError, infer_recipe
+from ..plan import PlanError, PlanResult, autonomous_plan, infer_recipe
 from ..plan.infer import describe as describe_plan
 from ..risk import run_rules
 from ..smoke import run_smoke
@@ -33,7 +34,7 @@ from .seeds import SeedSummary, run_seeds
 from .status import reproduction_status
 from .viability import Viability, assess_viability
 
-__all__ = ["RunAssessment", "run_case", "fetch_paper", "clone_repo"]
+__all__ = ["RunAssessment", "run_case", "plan_case", "fetch_paper", "clone_repo"]
 
 
 @dataclass
@@ -59,6 +60,7 @@ class RunAssessment:
     status: str = "INSUFFICIENT_EVIDENCE"
     status_reason: str = ""
     plan: str = ""
+    plan_result: PlanResult | None = None
     markdown: str = ""
 
     def to_dict(self) -> dict[str, Any]:
@@ -69,6 +71,7 @@ class RunAssessment:
             "repo": self.repo,
             "recipe": self.recipe.to_dict(),
             "plan": self.plan,
+            "plan_provenance": self.plan_result.to_dict() if self.plan_result else None,
             "status": self.status,
             "status_reason": self.status_reason,
             "run": self.run.to_dict(),
@@ -260,6 +263,41 @@ def _with_target(claims: list[Claim], recipe: Recipe) -> list[Claim]:
     return [claim] + claims
 
 
+def plan_case(
+    paper: str,
+    repo: str,
+    recipe_path: str | Path | None = None,
+    auto: bool = False,
+    settings: Settings | None = None,
+) -> tuple[str, PlanResult | None]:
+    """Describe the plan for a paper/release pair without executing anything."""
+    if recipe_path:
+        recipe = load_recipe(recipe_path)
+        return describe_plan(recipe), None
+
+    paper_path = Path(paper)
+    if str(paper).startswith(("http://", "https://")):
+        import tempfile
+
+        paper_path = fetch_paper(str(paper), Path(tempfile.mkdtemp(prefix="paperrepro-plan-")))
+    repo_path = Path(repo)
+    if str(repo).startswith(("http://", "https://", "git@")):
+        import tempfile
+
+        repo_path = clone_repo(str(repo), Path(tempfile.mkdtemp(prefix="paperrepro-plan-")) / "repo")
+    doc = load_paper(paper_path)
+    scan = scan_repo(repo_path)
+    claims = extract_claims(doc)
+    if auto:
+        recipe = infer_recipe(doc, scan, name=Path(repo_path).name)
+        return describe_plan(recipe), None
+    result = autonomous_plan(doc, scan, claims, name=Path(repo_path).name, settings=settings)
+    text = describe_plan(result.recipe)
+    if result.rationale:
+        text += "\n  rationale: " + result.rationale
+    return text, result
+
+
 def run_case(
     paper: str,
     repo: str,
@@ -273,12 +311,17 @@ def run_case(
     repair: bool = True,
     max_repairs: int = MAX_ATTEMPTS,
     domain: str = "auto",
+    autonomous: bool = True,
+    settings: Settings | None = None,
+    recipe_dict: dict | None = None,
 ) -> RunAssessment:
     """Acquire, plan, execute, audit, compare, and score one paper/release pair.
 
-    With ``auto=True`` the recipe is inferred from the repository. An inferred
-    plan is never executed until ``confirmed`` is set, because a planner that
-    can run arbitrary commands unattended is a liability, not a feature.
+    By default the recipe is planned autonomously from the paper and release:
+    an LLM proposes a repository-grounded plan and the deterministic planner
+    is the fallback. No confirmation is required. Pass an explicit recipe to
+    run a reviewed plan, or set ``autonomous=False`` with ``auto=True`` to
+    restore the reviewed-plan gate (``confirmed`` required).
     """
     out = Path(out_dir).resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -295,12 +338,33 @@ def run_case(
     scan: RepoScan = scan_repo(repo_path)
     claims = extract_claims(doc)
 
-    if recipe_path:
+    plan_result: PlanResult | None = None
+    if recipe_dict:
+        # A plan materialised by the autonomous planner agent.
+        from .recipe import Recipe
+
+        recipe = Recipe.from_dict(recipe_dict)
+        plan = describe_plan(recipe)
+    elif recipe_path:
         recipe = load_recipe(recipe_path)
         base = Path(recipe_path).resolve().parent
         if recipe.harness_dir and not Path(recipe.harness_dir).is_absolute():
             recipe.harness_dir = str(base / recipe.harness_dir)
         plan = describe_plan(recipe)
+    elif autonomous and auto:
+        # --auto forces the deterministic planner but stays autonomous (no --yes).
+        recipe = infer_recipe(doc, scan, name=Path(repo_path).name)
+        plan = describe_plan(recipe)
+    elif autonomous:
+        plan_result = autonomous_plan(
+            doc, scan, claims, name=Path(repo_path).name, settings=settings
+        )
+        recipe = plan_result.recipe
+        plan = describe_plan(recipe)
+        if plan_result.rationale:
+            plan += "\n  rationale: " + plan_result.rationale
+        for warning in plan_result.warnings:
+            plan += f"\n  warning   : {warning}"
     elif auto:
         recipe = infer_recipe(doc, scan, name=Path(repo_path).name)
         plan = describe_plan(recipe)
@@ -310,7 +374,7 @@ def run_case(
                 "Re-run with --yes to execute it, or write a recipe and pass --recipe.\n\n" + plan
             )
     else:
-        raise PlanError("nothing to run: pass --recipe FILE, or --auto to infer a plan")
+        raise PlanError("nothing to run: pass a recipe, or let the engine plan automatically")
 
     # Domain adapters only annotate the recipe with sourced evidence; they
     # never invent an installation or evaluation command. A completed run may
@@ -428,6 +492,7 @@ def run_case(
         status=status,
         status_reason=status_reason,
         plan=plan,
+        plan_result=plan_result,
     )
     evaluation = evaluate_research(assessment)
     assessment.evaluation = evaluation

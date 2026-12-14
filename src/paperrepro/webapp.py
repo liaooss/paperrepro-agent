@@ -30,6 +30,7 @@ _SUBMIT_FIELDS = {
     "paper",
     "repo",
     "recipe",
+    "auto",
     "backend",
     "limit_minutes",
     "gpu",
@@ -750,17 +751,22 @@ def make_server(root: Path, port: int = 0, host: str = "127.0.0.1") -> Threading
                     return
                 missing = [
                     key
-                    for key in ("paper", "repo", "recipe")
+                    for key in ("paper", "repo")
                     if not isinstance(payload.get(key), str) or not payload[key].strip()
                 ]
                 if missing:
                     self._send("missing or invalid field(s): " + ", ".join(missing), 400)
                     return
+                if "recipe" in payload and (
+                    not isinstance(payload["recipe"], str) or not payload["recipe"].strip()
+                ):
+                    self._send("recipe must be a non-empty string when provided", 400)
+                    return
 
                 kwargs: dict[str, Any] = {
                     "paper": payload["paper"],
                     "repo": payload["repo"],
-                    "recipe": payload["recipe"],
+                    "recipe": payload.get("recipe") or None,
                 }
                 for key in ("backend", "domain", "out_dir"):
                     if key in payload:
@@ -779,6 +785,11 @@ def make_server(root: Path, port: int = 0, host: str = "127.0.0.1") -> Threading
                         self._send("gpu must be a boolean", 400)
                         return
                     kwargs["gpu"] = payload["gpu"]
+                if "auto" in payload:
+                    if not isinstance(payload["auto"], bool):
+                        self._send("auto must be a boolean", 400)
+                        return
+                    kwargs["auto"] = payload["auto"]
 
                 try:
                     job = queue.submit_run(**kwargs)

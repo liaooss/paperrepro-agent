@@ -244,6 +244,12 @@ def render_run_markdown(assessment: "RunAssessment") -> str:
         add(plan)
         add("```")
         add("")
+    plan_result = getattr(assessment, "plan_result", None)
+    if plan_result is not None:
+        add(f"- Plan source: `{plan_result.source}` (LLM used: {plan_result.llm_used})")
+        for item in plan_result.evidence:
+            add(f"- Plan evidence: {_cell(item)[:200]}")
+        add("")
 
     recommendation = getattr(assessment, "recommendation", None)
     if recommendation is not None:
