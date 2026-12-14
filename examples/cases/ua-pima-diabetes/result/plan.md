@@ -1,0 +1,3 @@
+plan: ua-pima-diabetes (source: curated)
+  eval      : {python} {harness}/eval_pima_diabetes.py --data pima.csv --seed 42
+  notes     : The target is a real table row in arXiv:1707.08386, a cited DNN result on the Pima Indians Diabetes dataset, not the paper's own dropout DNN (88.41%). The harness reproduces a DNN-style baseline with sklearn MLPClassifier(64,32) on the same 768-row public dataset with a 90/10 stratified split (seed 42) and train-fitted standardisation. The source paper does not publish the earlier DNN's hidden widths or split seed, so this is a statistical analogue, not a bit-for-bit reimplementation. Tolerance 2 comparison points. Data and scikit-learn are pre-provisioned; install/data are empty.

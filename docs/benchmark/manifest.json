@@ -49,6 +49,118 @@
       "expected": "REPRODUCED",
       "expected_reference": "CAUTIOUS",
       "note": "Evidence check of the authors' shipped TableS1: tau classification accuracy 0.9167 vs the paper's 92% (Fig. 2B caption), within tolerance. Caution because the claim comes from a figure caption and this L2 check counts precomputed columns rather than retraining the SISSO descriptor."
+    },
+    {
+      "name": "smb-lte-blocked",
+      "domain": "nlp",
+      "result": "../../examples/cases/smb-lte-blocked/result/results.json",
+      "expected": "BLOCKED",
+      "expected_reference": "CANNOT_ASSESS",
+      "note": "First real BLOCKED case: arXiv:2609.04802 Table 3 claims LTE 45.3% STR, but the official release states the 600 SMB gold annotations and evaluation code are not released. A real fetch returns HTTP 404, classified DATA_UNAVAILABLE. Only the authors can unblock this; no metric is fabricated."
+    },
+    {
+      "name": "superconductor-tc",
+      "domain": "scientific_ml",
+      "result": "../../examples/cases/superconductor-tc/result/results.json",
+      "expected": "REPRODUCED",
+      "expected_reference": "CAUTIOUS",
+      "note": "Real gradient-boosting retrain on UCI Superconductivity: measured R^2 0.9224 vs paper 0.92 (arXiv:1803.10260 Section 3.2.2/Fig. 9), within tolerance. Caution because the paper uses R xgboost and reports approximate prose values, so this is an equivalent model rather than a bit-for-bit reimplementation."
+    },
+    {
+      "name": "ua-breast-cancer",
+      "domain": "scientific_ml",
+      "result": "../../examples/cases/ua-breast-cancer/result/results.json",
+      "expected": "REPRODUCED",
+      "expected_reference": "CAUTIOUS",
+      "note": "SVM on the built-in WDBC data: measured accuracy 0.9825 vs 0.98 (arXiv:1807.01334 Table 2, SVM/Accuracy), with 2/114 test misses matching Table 1. Caution because the harness is authored here (no author code) and the paper's CV-selected SVM grid is approximated by sklearn defaults on a single 80/20 split."
+    },
+    {
+      "name": "ua-pima-diabetes",
+      "domain": "scientific_ml",
+      "result": "../../examples/cases/ua-pima-diabetes/result/results.json",
+      "expected": "REPRODUCED",
+      "expected_reference": "CAUTIOUS",
+      "note": "MLP on the 768-row Pima CSV: measured accuracy 0.8052 vs 0.8021 (arXiv:1707.08386 Table 3, Kayaer et al. DNN baseline), within 2 points. Caution because the sklearn MLP is an equivalent model to the paper's cited DNN and the figure comes from one 90/10 split of only 77 test rows."
+    },
+    {
+      "name": "ua-uci-wine",
+      "domain": "scientific_ml",
+      "result": "../../examples/cases/ua-uci-wine/result/results.json",
+      "expected": "REPRODUCED",
+      "expected_reference": "CAUTIOUS",
+      "note": "One-vs-rest logistic regression on UCI Wine: measured accuracy 0.9815 vs 0.9815 (arXiv:2510.14449 Table 2, Sklearn (No Reg)/Mean/Test Acc), an exact match including the printed per-class values. Caution because only 36 test rows on one stratified split back the claim."
+    },
+    {
+      "name": "ua-wine-quality",
+      "domain": "scientific_ml",
+      "result": "../../examples/cases/ua-wine-quality/result/results.json",
+      "expected": "REPRODUCED",
+      "expected_reference": "CAUTIOUS",
+      "note": "Decision-tree regression with 10-fold CV on 1,599 red-wine rows: measured MAE 0.46758 vs 0.46216 (arXiv:1810.08914 Table 7, MID/MAE), within the declared 0.01-MAE tolerance. Caution because the paper's MID method is a different model family and the reported delta uses a 100x normalised point scale."
+    },
+    {
+      "name": "ub-concrete-rf",
+      "domain": "scientific_ml",
+      "result": "../../examples/cases/ub-concrete-rf/result/results.json",
+      "expected": "REPRODUCED",
+      "expected_reference": "CAUTIOUS",
+      "note": "Random forest over 30 80/20 splits on UCI Concrete: measured R^2 0.9031 / RMSE 5.1783 vs 0.903 / 5.180 (arXiv:2611.01447 Table 2, RF/Concrete). Caution because no author code is released and the RF configuration is matched from the paper's prose, so this is a faithful reference row rather than a bit-for-bit rerun."
+    },
+    {
+      "name": "ub-concrete-svr",
+      "domain": "scientific_ml",
+      "result": "../../examples/cases/ub-concrete-svr/result/results.json",
+      "expected": "REPRODUCED",
+      "expected_reference": "CAUTIOUS",
+      "note": "RBF SVR over 30 80/20 splits on UCI Concrete: measured R^2 0.6429 / RMSE 9.9666 vs 0.643 / 9.967 (arXiv:2611.01447 Table 2, SVR/Concrete). Caution because the SVR baseline is re-implemented from the paper's stated configuration without author code."
+    },
+    {
+      "name": "ub-energy-cooling-rf",
+      "domain": "scientific_ml",
+      "result": "../../examples/cases/ub-energy-cooling-rf/result/results.json",
+      "expected": "REPRODUCED",
+      "expected_reference": "CAUTIOUS",
+      "note": "Random forest over 30 splits on UCI Energy Efficiency cooling load (Y2): measured R^2 0.9687 / RMSE 1.6663 vs 0.969 / 1.663 (arXiv:2611.01447 Table 2, RF/Energy-Cooling). Caution because only the eight geometric inputs are used and preprocessing cannot be cross-checked against author code."
+    },
+    {
+      "name": "ub-energy-heating-gp",
+      "domain": "scientific_ml",
+      "result": "../../examples/cases/ub-energy-heating-gp/result/results.json",
+      "expected": "REPRODUCED",
+      "expected_reference": "CAUTIOUS",
+      "note": "Gaussian process on UCI Energy Efficiency heating load (Y1): measured R^2 0.9982 / RMSE 0.4285 vs 0.998 / 0.470 (arXiv:2611.01447 Table 2, GP/Energy-Heating). Caution because only five costly GP splits were feasible instead of the paper's 30 and the secondary RMSE differs by 0.042."
+    },
+    {
+      "name": "uc-adult-income",
+      "domain": "scientific_ml",
+      "result": "../../examples/cases/uc-adult-income/result/results.json",
+      "expected": "REPRODUCED",
+      "expected_reference": "CAUTIOUS",
+      "note": "Gradient boosting on all 48,842 UCI Adult rows with an 80/20 split: measured accuracy 0.8746 vs 0.8816 (arXiv:1810.10076 Section VI/Table 2, 88.16% validation accuracy), within 2 points. Caution because the paper's model was grid-search tuned while this retrain uses fixed defaults."
+    },
+    {
+      "name": "uc-iris-mlp",
+      "domain": "scientific_ml",
+      "result": "../../examples/cases/uc-iris-mlp/result/results.json",
+      "expected": "REPRODUCED",
+      "expected_reference": "CAUTIOUS",
+      "note": "MLP with the paper's 70/30 Iris split: measured accuracy 0.9556 vs 0.956 (arXiv:2305.00987 Section 3.3.1/Table 1A, real-data abundance condition), within tolerance. Caution because only 45 validation rows on one seed support the agreement."
+    },
+    {
+      "name": "uc-wdbc-mlp",
+      "domain": "scientific_ml",
+      "result": "../../examples/cases/uc-wdbc-mlp/result/results.json",
+      "expected": "REPRODUCED",
+      "expected_reference": "CAUTIOUS",
+      "note": "MLP with the paper's 80/20 WDBC split: measured accuracy 0.9649 vs 0.9472 (arXiv:2305.00987 Section 3.3.2/Table 1B), within the case's widened 2.5-point tolerance. Caution because the +1.77-point gap reflects a different MLP implementation and a single seed."
+    },
+    {
+      "name": "uc-wine-gd",
+      "domain": "scientific_ml",
+      "result": "../../examples/cases/uc-wine-gd/result/results.json",
+      "expected": "REPRODUCED",
+      "expected_reference": "CAUTIOUS",
+      "note": "From-scratch batch gradient descent on UCI Wine reproduces the paper's headline exactly: measured 0.9259 vs 0.9259 (arXiv:2510.14449 Results, 92.59% mean / 97.22/94.44/86.11 per class). Caution because the optimiser is re-implemented from prose on one split with seed 15, so exact agreement is not independent corroboration."
     }
   ]
 }

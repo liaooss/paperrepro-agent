@@ -1,0 +1,1 @@
+{"cmd": "\"E:\\Projects\\new-project\\.scratch\\bulk-a\\ua-uci-wine\\.paperrepro-venv\\Scripts\\python.exe\" .paperrepro-harness/eval_uci_wine.py --seed 15", "exit_code": 0, "duration_s": 1.47, "timed_out": false, "log_path": "E:\\Projects\\new-project\\examples\\cases\\ua-uci-wine\\result\\attempt-1\\artifacts\\99-eval.log"}

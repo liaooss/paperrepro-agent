@@ -1,0 +1,439 @@
+{
+  "schema": "paperrepro/run/v1",
+  "name": "ub-energy-heating-gp",
+  "paper": "E:\\Projects\\new-project\\examples\\cases\\ub-energy-heating-gp\\result\\paper\\paper.html",
+  "repo": ".scratch\\bulk-b\\ub-energy-heating-gp",
+  "recipe": {
+    "name": "ub-energy-heating-gp",
+    "eval_cmd": "{python} {harness}/harness.py --data energy.csv --target Y1 --splits 5",
+    "install": [],
+    "data": [],
+    "python": "3.14",
+    "metric": "r2",
+    "metric_regex": "r2:\\s*(?P<value>\\d+\\.\\d+)",
+    "tolerance_abs": 0.5,
+    "tolerance_rel": 0.01,
+    "timeout_minutes": 15,
+    "budget_gb": 1.0,
+    "source": "curated",
+    "notes": "L3: retrains the paper's Gaussian-process reference (RBF + white noise, marginal-likelihood hyperparameters, normalize_y=True, standardised features) on the official UCI ENB2012 CSV. The paper averages 30 splits; this case averages the first five documented seeds (42-46) to keep each run under two minutes, a documented protocol deviation. RMSE is printed as a secondary line; r2 is the declared claim. Data and scikit-learn are pre-provisioned; install/data are empty.\ndomain adapter: scientific_ml; task type: unknown\nmetrics from paper/repo text: accuracy, rmse, r2\nmetrics found in text: accuracy, rmse, r2\nmanual confirmation required",
+    "claim_ids": [],
+    "env": {},
+    "harness_dir": ".paperrepro-harness",
+    "target": {
+      "metric": "r2",
+      "raw_metric": "UCI Energy Efficiency heating-load (Y1) Gaussian-process regression out-of-sample R^2",
+      "dataset": "UCI Energy Efficiency (768 rows, 8 features), target Y1 heating load",
+      "value": "0.998",
+      "source": "arXiv:2611.01447, Table 2 'Main comparison' (section 5.2), Gaussian Process row / Energy-Heating column: R2 0.998, RMSE 0.470; values are means over 30 outer 80/20 splits with split seeds starting at 42"
+    },
+    "seeds": [],
+    "seed_flag": "--seed"
+  },
+  "plan": "plan: ub-energy-heating-gp (source: curated)\n  eval      : {python} {harness}/harness.py --data energy.csv --target Y1 --splits 5\n  notes     : L3: retrains the paper's Gaussian-process reference (RBF + white noise, marginal-likelihood hyperparameters, normalize_y=True, standardised features) on the official UCI ENB2012 CSV. The paper averages 30 splits; this case averages the first five documented seeds (42-46) to keep each run under two minutes, a documented protocol deviation. RMSE is printed as a secondary line; r2 is the declared claim. Data and scikit-learn are pre-provisioned; install/data are empty.",
+  "status": "REPRODUCED",
+  "status_reason": "all 1 compared claim(s) match within tolerance",
+  "run": {
+    "recipe": "ub-energy-heating-gp",
+    "backend": "local",
+    "status": "ok",
+    "failure": "",
+    "failure_detail": "",
+    "metrics": {
+      "r2": 0.9982
+    },
+    "duration_s": 41.2,
+    "disk_gb": 0.31,
+    "artifacts": "E:\\Projects\\new-project\\examples\\cases\\ub-energy-heating-gp\\result\\attempt-1\\artifacts",
+    "workdir": "E:\\Projects\\new-project\\.scratch\\bulk-b\\ub-energy-heating-gp",
+    "commands": [
+      {
+        "cmd": "\"E:\\Projects\\new-project\\.scratch\\bulk-b\\ub-energy-heating-gp\\.paperrepro-venv\\Scripts\\python.exe\" .paperrepro-harness/harness.py --data energy.csv --target Y1 --splits 5",
+        "exit_code": 0,
+        "duration_s": 41.2,
+        "timed_out": false,
+        "log_path": "E:\\Projects\\new-project\\examples\\cases\\ub-energy-heating-gp\\result\\attempt-1\\artifacts\\99-eval.log"
+      }
+    ]
+  },
+  "claims": [
+    {
+      "id": "T01",
+      "metric": "r2",
+      "raw_metric": "UCI Energy Efficiency heating-load (Y1) Gaussian-process regression out-of-sample R^2",
+      "value": "0.998",
+      "row_label": "",
+      "dataset": "UCI Energy Efficiency (768 rows, 8 features), target Y1 heating load",
+      "split": "",
+      "role": "paper",
+      "level": "X",
+      "gaps": [
+        "no implementation of metric 'r2' was found in the repository",
+        "dataset 'UCI Energy Efficiency (768 rows, 8 features), target Y1 heating load' is never referenced in the repository",
+        "the reported value 0.998 appears nowhere in the code or result files"
+      ],
+      "notes": "Target supplied by the recipe because the paper table could not be parsed automatically.",
+      "evidence": [
+        {
+          "kind": "paper",
+          "ref": "arXiv:2611.01447, Table 2 'Main comparison' (section 5.2), Gaussian Process row / Energy-Heating column: R2 0.998, RMSE 0.470; values are means over 30 outer 80/20 splits with split seeds starting at 42",
+          "text": "declared target: r2 = 0.998",
+          "detail": ""
+        }
+      ],
+      "code_evidence": []
+    }
+  ],
+  "audit": [],
+  "repairs": [],
+  "original_failure": "",
+  "seeds": null,
+  "smoke": {
+    "enabled": true,
+    "syntax_ok": true,
+    "entry_ok": false,
+    "manifest_ok": false,
+    "checked": 0,
+    "errors": [
+      "no entry point found, so nothing could be smoke-run"
+    ]
+  },
+  "domain_profile": {
+    "domain": "scientific_ml",
+    "task_type": "unknown",
+    "metrics": [
+      "accuracy",
+      "rmse",
+      "r2"
+    ],
+    "datasets": [],
+    "training_hints": {},
+    "data_hints": {},
+    "confidence": 0.15,
+    "notes": [
+      "metrics found in text: accuracy, rmse, r2",
+      "manual confirmation required"
+    ]
+  },
+  "adapter_metrics": {},
+  "evaluation": {
+    "reproducibility_status": "REPRODUCED",
+    "recommendation": "CAUTIOUS",
+    "recommendation_label": "use with caution",
+    "max_score": 5.0,
+    "scores": {
+      "reproducibility": 5.0,
+      "paper_code_consistency": 0.0,
+      "experiment_completeness": 3.0,
+      "result_stability": 1.5,
+      "method_clarity": 0.0,
+      "research_value": 0.0
+    },
+    "dimensions": [
+      {
+        "name": "reproducibility",
+        "score": 5.0,
+        "max_score": 5.0,
+        "rationale": "Status reproduced is the primary signal. 1/1 comparable outcome(s) match, 0 close, 0 mismatch; outcome fidelity supplies the second half of the score.",
+        "evidence": [
+          "status_reason: all 1 compared claim(s) match within tolerance",
+          "outcomes: MATCH=1",
+          "outcomes: T01:MATCH(delta=0.02)",
+          "run: status=ok, metrics=1 parsed",
+          "run: measured r2=0.9982",
+          "claims: 1 paper claim(s) available for comparison"
+        ]
+      },
+      {
+        "name": "paper_code_consistency",
+        "score": 0.0,
+        "max_score": 5.0,
+        "rationale": "Claim evidence and parameter audit are combined deterministically: 1 paper claim(s): X=1; no parameter audit rows were available; consistency is unknown. 3 explicit claim gap(s) and blocker/major findings are deducted.",
+        "evidence": [
+          "claims: 1 paper claim(s), evidence levels T01=X",
+          "claims: paper refs arXiv:2611.01447, Table 2 'Main comparison' (section 5.2), Gaussian Process row / Energy-Heating column: R2 0.998, RMSE 0.470; values are means over 30 outer 80/20 splits with split seeds starting at 42",
+          "claims: 3 gap(s), e.g. no implementation of metric 'r2' was found in the repository",
+          "audit: no parameter consistency check was available",
+          "findings: major=4, minor=3, info=2",
+          "findings: RC01/major No dependency manifest",
+          "findings: RC07/major No executable entry point",
+          "findings: RC16/major No README"
+        ]
+      },
+      {
+        "name": "experiment_completeness",
+        "score": 3.0,
+        "max_score": 5.0,
+        "rationale": "Experiment completeness weights claim coverage (1/1 comparable), run completed with 1 metric(s), 0 audit row(s) and 0/0 successful seed run(s).",
+        "evidence": [
+          "outcomes: MATCH=1",
+          "outcomes: T01:MATCH(delta=0.02)",
+          "audit: no parameter consistency check was available",
+          "seed_summary: absent; no standard deviation or multi-seed spread is available; cannot claim statistical significance",
+          "run: status=ok, metrics=1 parsed",
+          "run: measured r2=0.9982"
+        ]
+      },
+      {
+        "name": "result_stability",
+        "score": 1.5,
+        "max_score": 5.0,
+        "rationale": "No standard deviation from at least two successful seeds is available (run completed with 1 metric(s)); a single result cannot support a statistical significance claim.",
+        "evidence": [
+          "seed_summary: absent; no standard deviation or multi-seed spread is available; cannot claim statistical significance",
+          "outcomes: MATCH=1",
+          "outcomes: T01:MATCH(delta=0.02)"
+        ]
+      },
+      {
+        "name": "method_clarity",
+        "score": 0.0,
+        "max_score": 5.0,
+        "rationale": "Method clarity uses paper/code parameter rows and claim gaps (no audit rows were available, so method description is only partially checked). It measures whether the method is described and implemented coherently, not whether the reported number was matched.",
+        "evidence": [
+          "claims: 1 paper claim(s), evidence levels T01=X",
+          "claims: paper refs arXiv:2611.01447, Table 2 'Main comparison' (section 5.2), Gaussian Process row / Energy-Heating column: R2 0.998, RMSE 0.470; values are means over 30 outer 80/20 splits with split seeds starting at 42",
+          "claims: 3 gap(s), e.g. no implementation of metric 'r2' was found in the repository",
+          "audit: no parameter consistency check was available",
+          "findings: major=4, minor=3, info=2",
+          "findings: RC01/major No dependency manifest",
+          "findings: RC07/major No executable entry point",
+          "findings: RC16/major No README"
+        ]
+      },
+      {
+        "name": "research_value",
+        "score": 0.0,
+        "max_score": 5.0,
+        "rationale": "Research value is scored only from the paper's quantitative claims, static evidence and non-author-dependent quality findings; reproduction outcomes, run status and seed spread never enter this dimension. 1 paper claim(s): X=1; no parameter audit rows were available; consistency is unknown. A reproduced number does not prove academic value, and a failed reproduction does not erase it.",
+        "evidence": [
+          "claims: 1 paper claim(s), evidence levels T01=X",
+          "claims: paper refs arXiv:2611.01447, Table 2 'Main comparison' (section 5.2), Gaussian Process row / Energy-Heating column: R2 0.998, RMSE 0.470; values are means over 30 outer 80/20 splits with split seeds starting at 42",
+          "claims: 3 gap(s), e.g. no implementation of metric 'r2' was found in the repository",
+          "audit: no parameter consistency check was available",
+          "findings: major=4, minor=3, info=2",
+          "findings: RC01/major No dependency manifest",
+          "findings: RC07/major No executable entry point",
+          "findings: RC16/major No README",
+          "research_value: intentionally independent of outcomes, run status and seed_summary"
+        ]
+      }
+    ],
+    "rationale": "复现结论为 reproduced（REPRODUCED）：all 1 compared claim(s) match within tolerance. 可复现性 5.00/5，科研参考价值 0.00/5，两者按不同证据独立评分。 原则：复现成功不等于学术价值高；无法复现不等于无价值；没有标准差或多 seeds 时不能声称统计显著。Reproduction success is not academic value; failure to reproduce is not evidence of no value; without standard deviation or multiple seeds we make no claim of statistical significance. 建议 CAUTIOUS：the run disagreed with the paper or the release contradicts it; value remains a separate question。",
+    "uncertainty": "Deterministic heuristic scoring over recorded artifacts; no LLM scoring, peer review or novelty database. One environment and one recipe; protocol differences in split, preprocessing or metric definition may remain. No standard deviation or multi-seed spread is available; cannot claim statistical significance. A reproduced number does not by itself establish high academic value; research value is scored separately. result_stability=1.50/5 reflects only the available seed evidence.",
+    "evidence": [
+      "status_reason: all 1 compared claim(s) match within tolerance",
+      "outcomes: MATCH=1",
+      "outcomes: T01:MATCH(delta=0.02)",
+      "run: status=ok, metrics=1 parsed",
+      "run: measured r2=0.9982",
+      "claims: 1 paper claim(s) available for comparison",
+      "claims: 1 paper claim(s), evidence levels T01=X",
+      "claims: paper refs arXiv:2611.01447, Table 2 'Main comparison' (section 5.2), Gaussian Process row / Energy-Heating column: R2 0.998, RMSE 0.470; values are means over 30 outer 80/20 splits with split seeds starting at 42",
+      "claims: 3 gap(s), e.g. no implementation of metric 'r2' was found in the repository",
+      "audit: no parameter consistency check was available",
+      "findings: major=4, minor=3, info=2",
+      "findings: RC01/major No dependency manifest",
+      "findings: RC07/major No executable entry point",
+      "findings: RC16/major No README",
+      "seed_summary: absent; no standard deviation or multi-seed spread is available; cannot claim statistical significance",
+      "research_value: intentionally independent of outcomes, run status and seed_summary"
+    ],
+    "principles": "原则：复现成功不等于学术价值高；无法复现不等于无价值；没有标准差或多 seeds 时不能声称统计显著。Reproduction success is not academic value; failure to reproduce is not evidence of no value; without standard deviation or multiple seeds we make no claim of statistical significance."
+  },
+  "recommendation": {
+    "verdict": "USE",
+    "label": "use as a baseline",
+    "headline": "The reported number reproduces within tolerance and the configuration is consistent.",
+    "conditions": [
+      "cite the measured value, not the paper's, when you compare against it",
+      "keep the recipe with your results so the comparison can be re-run"
+    ],
+    "cost_note": "about 1 min per run; a 3-seed comparison costs ~0.0 machine-hours, plus your own data preparation"
+  },
+  "outcomes": [
+    {
+      "claim_id": "T01",
+      "metric": "r2",
+      "raw_metric": "UCI Energy Efficiency heating-load (Y1) Gaussian-process regression out-of-sample R^2",
+      "paper_value": "0.998",
+      "measured": 99.82,
+      "delta": 0.02,
+      "status": "MATCH",
+      "note": ""
+    }
+  ],
+  "outcome_summary": {
+    "MATCH": 1
+  },
+  "viability": {
+    "score": 4.3,
+    "recommendation": "USE",
+    "label": "use as a baseline",
+    "dimensions": [
+      {
+        "name": "executability",
+        "score": 5.0,
+        "note": "run status ok"
+      },
+      {
+        "name": "fidelity",
+        "score": 5.0,
+        "note": "1/1 claims match"
+      },
+      {
+        "name": "cost",
+        "score": 5.0,
+        "note": "1 min, 0.3 GB on disk"
+      },
+      {
+        "name": "comparability",
+        "score": 3.0,
+        "note": "protocol must be checked by hand: split, preprocessing and metric definition"
+      },
+      {
+        "name": "openness",
+        "score": 3.5,
+        "note": "no licence file"
+      }
+    ],
+    "blockers": []
+  },
+  "findings": [
+    {
+      "rule_id": "RC01",
+      "title": "No dependency manifest",
+      "severity": "major",
+      "detail": "No requirements.txt, environment.yml, pyproject.toml or Dockerfile. The environment cannot be rebuilt from the release, so version drift is guaranteed.",
+      "author_dependent": false,
+      "evidence": [
+        {
+          "kind": "code",
+          "ref": "repository root",
+          "text": "",
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "rule_id": "RC07",
+      "title": "No executable entry point",
+      "severity": "major",
+      "detail": "No __main__ guard, CLI parser or conventional entry script (train.py, eval.py, ...). There is nothing obvious to run.",
+      "author_dependent": false,
+      "evidence": [
+        {
+          "kind": "code",
+          "ref": "repository-wide scan",
+          "text": "",
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "rule_id": "RC16",
+      "title": "No README",
+      "severity": "major",
+      "detail": "There is no README, so the mapping from paper sections to commands is undocumented.",
+      "author_dependent": false,
+      "evidence": [
+        {
+          "kind": "code",
+          "ref": "repository root",
+          "text": "",
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "rule_id": "RC17",
+      "title": "Paper claims with no code counterpart",
+      "severity": "major",
+      "detail": "1 claim(s) have no implementation, dataset or value in the repository (T01). These results cannot be reproduced from this release.",
+      "author_dependent": false,
+      "evidence": [
+        {
+          "kind": "paper",
+          "ref": "arXiv:2611.01447, Table 2 'Main comparison' (section 5.2), Gaussian Process row / Energy-Heating column: R2 0.998, RMSE 0.470; values are means over 30 outer 80/20 splits with split seeds starting at 42",
+          "text": "UCI Energy Efficiency heating-load (Y1) Gaussian-process regression out-of-sample R^2",
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "rule_id": "RC06",
+      "title": "No random-seed control",
+      "severity": "minor",
+      "detail": "Nothing in the repository fixes random, numpy or framework seeds, so a re-run samples a different point in the training distribution and the reported number cannot be reproduced exactly.",
+      "author_dependent": false,
+      "evidence": [
+        {
+          "kind": "code",
+          "ref": "repository-wide scan",
+          "text": "",
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "rule_id": "RC08",
+      "title": "README does not say how to install or run",
+      "severity": "minor",
+      "detail": "No pip/conda/make invocation was found in the README, so the intended environment and command are left to the reader to guess.",
+      "author_dependent": false,
+      "evidence": [
+        {
+          "kind": "code",
+          "ref": "README (missing)",
+          "text": "",
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "rule_id": "RC09",
+      "title": "No configuration file; hyperparameters are hard-coded",
+      "severity": "minor",
+      "detail": "No YAML/JSON/TOML config or hparams module was found, so the paper's hyperparameters have to be reverse-engineered from source code edits.",
+      "author_dependent": false,
+      "evidence": [
+        {
+          "kind": "code",
+          "ref": "repository-wide scan",
+          "text": "",
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "rule_id": "RC10",
+      "title": "No tests",
+      "severity": "info",
+      "detail": "Nothing verifies the implementation against known-good behaviour, so a silent bug in the pipeline looks exactly like a reproduction failure.",
+      "author_dependent": false,
+      "evidence": [
+        {
+          "kind": "code",
+          "ref": "repository-wide scan",
+          "text": "",
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "rule_id": "RC15",
+      "title": "No licence file",
+      "severity": "info",
+      "detail": "Without an explicit licence the code is all-rights-reserved by default, which blocks reuse and redistribution even when it runs.",
+      "author_dependent": false,
+      "evidence": [
+        {
+          "kind": "code",
+          "ref": "repository root",
+          "text": "",
+          "detail": ""
+        }
+      ]
+    }
+  ]
+}

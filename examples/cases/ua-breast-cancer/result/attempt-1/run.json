@@ -1,0 +1,23 @@
+{
+  "recipe": "ua-breast-cancer",
+  "backend": "local",
+  "status": "ok",
+  "failure": "",
+  "failure_detail": "",
+  "metrics": {
+    "accuracy": 0.9825
+  },
+  "duration_s": 1.5,
+  "disk_gb": 0.31,
+  "artifacts": "E:\\Projects\\new-project\\examples\\cases\\ua-breast-cancer\\result\\attempt-1\\artifacts",
+  "workdir": "E:\\Projects\\new-project\\.scratch\\bulk-a\\ua-breast-cancer",
+  "commands": [
+    {
+      "cmd": "\"E:\\Projects\\new-project\\.scratch\\bulk-a\\ua-breast-cancer\\.paperrepro-venv\\Scripts\\python.exe\" .paperrepro-harness/eval_breast_cancer.py --seed 42",
+      "exit_code": 0,
+      "duration_s": 1.52,
+      "timed_out": false,
+      "log_path": "E:\\Projects\\new-project\\examples\\cases\\ua-breast-cancer\\result\\attempt-1\\artifacts\\99-eval.log"
+    }
+  ]
+}

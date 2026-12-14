@@ -1,0 +1,23 @@
+{
+  "name": "superconductor-tc",
+  "source": "curated",
+  "python": "3.14",
+  "install": [],
+  "data": [],
+  "eval_cmd": "{python} {harness}/eval_tc.py --data train.csv --seed 42",
+  "metric": "r2",
+  "metric_regex": "r2:\\s*(?P<value>\\d+\\.\\d+)",
+  "tolerance_abs": 0.04,
+  "tolerance_rel": 0.05,
+  "timeout_minutes": 10,
+  "budget_gb": 2.0,
+  "harness_dir": ".",
+  "target": {
+    "metric": "r2",
+    "raw_metric": "Superconductor critical-temperature prediction out-of-sample R^2",
+    "dataset": "UCI Superconductivity (21,263 rows, 81 features)",
+    "value": "0.92",
+    "source": "arXiv:1803.10260 Section 3.2.2 and Fig. 9 caption (XGBoost out-of-sample R^2 = 0.92, RMSE about 9.5 K)"
+  },
+  "notes": "L3: trains a gradient-boosting regressor on the UCI Superconductivity data with the paper's 80/20 split. The paper uses R xgboost; this uses sklearn HistGradientBoostingRegressor on the same 81 precomputed features - an equivalent statistical model, not the identical implementation. The paper states RMSE 'about 9.5 K' and R^2 0.92 in prose and a figure caption, not a numbered table cell; the recipe target records that exact provenance. Both rmse (9.4508) and r2 (0.9224) are printed; r2 is the declared claim. Tolerance 0.04 reflects the paper's approximate wording and model-implementation difference; the measured number is not altered. Data and scikit-learn are pre-provisioned; install/data are empty."
+}

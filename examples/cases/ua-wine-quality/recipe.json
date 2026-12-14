@@ -1,0 +1,23 @@
+{
+  "name": "ua-wine-quality",
+  "source": "curated",
+  "python": "3.14",
+  "install": [],
+  "data": [],
+  "eval_cmd": "{python} {harness}/eval_wine_quality.py --data winequality-red.csv --seed 42",
+  "metric": "mae",
+  "metric_regex": "mae:\\s*(?P<value>\\d+\\.\\d+)",
+  "tolerance_abs": 1.0,
+  "tolerance_rel": 0.02,
+  "timeout_minutes": 10,
+  "budget_gb": 2.0,
+  "harness_dir": ".",
+  "target": {
+    "metric": "mae",
+    "raw_metric": "Winequality-red 10-fold cross-validated MAE of the MID monotonic decision-tree classifier",
+    "dataset": "UCI Wine Quality (red, 1,599 rows, 11 physicochemical features, quality 3-8)",
+    "value": "0.46216",
+    "source": "arXiv:1810.08914 Table 7 (Results in Winequality-red data set for MID and MIPF+MID), row MID, column MAE = 0.46216; section states 10-fcv"
+  },
+  "notes": "The paper evaluates the MID monotonic decision-tree induction algorithm with 10-fold cross-validation on the UCI red wine data. This harness trains an ordinary scikit-learn DecisionTreeRegressor with min_samples_leaf=2 under the same 10-fold CV, a statistical analogue rather than the paper's monotonic-tree implementation. The paper does not state a CV shuffle seed; this run fixes seed 42. Tolerance 1.0 comparison point (0.01 MAE) allows for the implementation difference. Data and scikit-learn are pre-provisioned; install/data are empty."
+}

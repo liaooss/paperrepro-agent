@@ -1,0 +1,23 @@
+{
+  "name": "ua-breast-cancer",
+  "source": "curated",
+  "python": "3.14",
+  "install": [],
+  "data": [],
+  "eval_cmd": "{python} {harness}/eval_breast_cancer.py --seed 42",
+  "metric": "accuracy",
+  "metric_regex": "accuracy:\\s*(?P<value>\\d+\\.\\d+)",
+  "tolerance_abs": 2.0,
+  "tolerance_rel": 0.02,
+  "timeout_minutes": 10,
+  "budget_gb": 2.0,
+  "harness_dir": ".",
+  "target": {
+    "metric": "accuracy",
+    "raw_metric": "Breast Cancer Wisconsin (Diagnostic) test-set accuracy of the SVM classifier",
+    "dataset": "sklearn load_breast_cancer (569 rows, 30 features, 80/20 stratified split)",
+    "value": "0.98",
+    "source": "arXiv:1807.01334 Table 2 (AUC (area under ROC curves)), row SVM, column Accuracy = 98%; Table 1 row SVM (Gaussian Radial Basis) testing error 0.01754386 = 2/114 miss"
+  },
+  "notes": "The paper splits the 569 WDBC samples into 455 train / 114 test, reports 2 test misclassifications for a Gaussian-RBF SVM (Table 1) and 98% accuracy (Table 2). This harness uses sklearn's load_breast_cancer with an 80/20 stratified split (seed 42), StandardScaler fit on train only, and SVC(C=1, gamma='scale'). The paper selects SVM parameters by 10-fold CV from an unspecified finite grid; the sklearn defaults are used here. Tolerance 2 comparison points matches the paper's whole-percent rounding. Data and scikit-learn are pre-provisioned; install/data are empty."
+}

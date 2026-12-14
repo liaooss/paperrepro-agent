@@ -1,0 +1,1 @@
+{"cmd": "\"E:\\Projects\\new-project\\.scratch\\bulk-b\\ub-concrete-rf\\.paperrepro-venv\\Scripts\\python.exe\" .paperrepro-harness/harness.py --data concrete.csv --splits 30", "exit_code": 0, "duration_s": 14.8, "timed_out": false, "log_path": "E:\\Projects\\new-project\\examples\\cases\\ub-concrete-rf\\result\\attempt-1\\artifacts\\99-eval.log"}

@@ -1,0 +1,23 @@
+{
+  "recipe": "ua-wine-quality",
+  "backend": "local",
+  "status": "ok",
+  "failure": "",
+  "failure_detail": "",
+  "metrics": {
+    "mae": 0.46758
+  },
+  "duration_s": 1.8,
+  "disk_gb": 0.31,
+  "artifacts": "E:\\Projects\\new-project\\examples\\cases\\ua-wine-quality\\result\\attempt-1\\artifacts",
+  "workdir": "E:\\Projects\\new-project\\.scratch\\bulk-a\\ua-wine-quality",
+  "commands": [
+    {
+      "cmd": "\"E:\\Projects\\new-project\\.scratch\\bulk-a\\ua-wine-quality\\.paperrepro-venv\\Scripts\\python.exe\" .paperrepro-harness/eval_wine_quality.py --data winequality-red.csv --seed 42",
+      "exit_code": 0,
+      "duration_s": 1.81,
+      "timed_out": false,
+      "log_path": "E:\\Projects\\new-project\\examples\\cases\\ua-wine-quality\\result\\attempt-1\\artifacts\\99-eval.log"
+    }
+  ]
+}

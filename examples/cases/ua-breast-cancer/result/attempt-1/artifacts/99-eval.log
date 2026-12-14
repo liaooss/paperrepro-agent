@@ -1,0 +1,7 @@
+$ "E:\Projects\new-project\.scratch\bulk-a\ua-breast-cancer\.paperrepro-venv\Scripts\python.exe" .paperrepro-harness/eval_breast_cancer.py --seed 42
+exit=0 duration=1.5s timed_out=False
+
+dataset: load_breast_cancer rows=569 features=30 train=455 test=114 seed=42
+misses: 2
+accuracy: 0.9825
+

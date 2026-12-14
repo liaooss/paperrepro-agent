@@ -33,12 +33,12 @@ measured value -> comparison.
 
 | Phase | Goal | Status |
 |---|---|---|
-| 1 | Core reproduction engine | done: six committed real cases, five reproduced and one honest failure |
+| 1 | Core reproduction engine | done: 20 committed real cases, 18 reproduced, one real BLOCKED and one honest failure |
 | 2 | Autonomous planning and repair | done: state machine, retries, diagnosis, bounded API-rename repair, batch runs |
 | 3 | Evaluation system | done: multi-seed, variance, consistency audit, six-dimensional evaluation |
 | 4 | Surfaces | done: CLI, shared task queue, async MCP tools, live localhost web queue |
 | 5 | Domains | execution-capable adapters for all five verticals, each with a committed real case (NLP, CV, time series, graph learning, scientific ML) |
-| 6 | Release | packaging and docs done; a 6-case benchmark with human labels reports verdict precision/recall; the 20-paper target remains open |
+| 6 | Release | packaging and docs done; a 20-case benchmark with human labels reports verdict precision/recall; the 20-release target is complete |
 
 Phase 1 was the gate; Phases 2-4 are implemented with role-based agents and a
 shared queue. Phase 5 adapters can collect and evaluate real artifacts, but

@@ -1,0 +1,6 @@
+$ "E:\Projects\new-project\.scratch\bulk-c\uc-iris-mlp\.paperrepro-venv\Scripts\python.exe" .paperrepro-harness/eval_iris_mlp.py --data iris.csv --seed 42
+exit=0 duration=1.6s timed_out=False
+
+dataset: iris.csv rows=150 features=4 train=105 val=45 seed=42
+accuracy: 0.9556
+

@@ -1,0 +1,21 @@
+{
+  "recipe": "smb-lte-blocked",
+  "backend": "local",
+  "status": "failed",
+  "failure": "DATA_UNAVAILABLE",
+  "failure_detail": "urllib.error.HTTPError: HTTP Error 404: Not Found",
+  "metrics": {},
+  "duration_s": 18.9,
+  "disk_gb": 0.01,
+  "artifacts": "E:\\Projects\\new-project\\examples\\cases\\smb-lte-blocked\\result\\attempt-1\\artifacts",
+  "workdir": "E:\\Projects\\new-project\\.scratch\\stmem",
+  "commands": [
+    {
+      "cmd": "\"E:\\Projects\\new-project\\.scratch\\stmem\\.paperrepro-venv\\Scripts\\python.exe\" .paperrepro-harness/fetch_gold.py",
+      "exit_code": 1,
+      "duration_s": 1.16,
+      "timed_out": false,
+      "log_path": "E:\\Projects\\new-project\\examples\\cases\\smb-lte-blocked\\result\\attempt-1\\artifacts\\99-eval.log"
+    }
+  ]
+}

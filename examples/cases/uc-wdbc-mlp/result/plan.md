@@ -1,0 +1,3 @@
+plan: uc-wdbc-mlp (source: curated)
+  eval      : {python} {harness}/eval_wdbc_mlp.py --data wdbc.csv --seed 42
+  notes     : L3: trains a scikit-learn MLPClassifier (one 10-unit hidden layer) on the UCI WDBC data with the paper's 80/20 split and seed 42. The paper's network is a TensorFlow fully-connected MLP with no fixed seed; this is an equivalent statistical model, not the identical implementation. Measured 0.9649 vs paper 0.9472, delta +1.77 points -- MATCH within tolerance_abs 2.5 (a single seeded split vs the paper's mean over random TensorFlow splits). Data and scikit-learn are pre-provisioned; install/data are empty.

@@ -1,0 +1,7 @@
+$ "E:\Projects\new-project\.scratch\bulk-b\ub-energy-cooling-rf\.paperrepro-venv\Scripts\python.exe" .paperrepro-harness/harness.py --data energy.csv --target Y2 --splits 30
+exit=0 duration=15.3s timed_out=False
+
+dataset: energy.csv target=Y2 rows=768 features=8 splits=30 seed_start=42
+rmse: 1.6663
+r2: 0.9687
+

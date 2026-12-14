@@ -1,0 +1,3 @@
+plan: uc-adult-income (source: curated)
+  eval      : {python} {harness}/eval_adult.py --data adult.csv --seed 42
+  notes     : L3: trains an equivalent gradient-boosting classifier on all 48,842 UCI Adult instances with the paper's 80/20 split, label-encoded categoricals and '>50K' target. The paper uses sklearn GradientBoostingClassifier + Grid Search; this uses sklearn HistGradientBoostingClassifier (same statistical model family) for a fast deterministic baseline. Measured validation accuracy 0.8746 (87.46%) vs paper 0.8816 (88.16%), delta -0.70 points -- well within tolerance_abs 2.0, which reflects the model-implementation and tuning difference; the measured number is not altered. Data and scikit-learn are pre-provisioned; install/data are empty.

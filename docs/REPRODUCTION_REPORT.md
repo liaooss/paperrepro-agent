@@ -123,6 +123,8 @@ a real release that cannot be verified, and the point is *how* that is reported.
 
 ## What remains unexercised
 
-`BLOCKED` (missing checkpoints, data unavailable at runtime) is covered by unit
-tests but no real case has produced it yet; this case stops earlier, at
-environment build time. Recorded as an open item in `docs/ROADMAP.md`.
+`BLOCKED` used to be covered only by unit tests; this case stops earlier, at
+environment build time. That gap has since been closed by `smb-lte-blocked`
+(arXiv:2609.04802), whose real fetch of the unreleased SMB gold annotations
+returns HTTP 404 -> `DATA_UNAVAILABLE` -> `BLOCKED`. See its README and
+`docs/benchmark/`.

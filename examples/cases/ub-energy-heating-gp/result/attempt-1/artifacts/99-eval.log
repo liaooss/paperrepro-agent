@@ -1,0 +1,12 @@
+$ "E:\Projects\new-project\.scratch\bulk-b\ub-energy-heating-gp\.paperrepro-venv\Scripts\python.exe" .paperrepro-harness/harness.py --data energy.csv --target Y1 --splits 5
+exit=0 duration=41.2s timed_out=False
+
+dataset: energy.csv target=Y1 rows=768 features=8 splits=5 seed_start=42
+rmse: 0.4285
+r2: 0.9982
+
+[stderr]
+E:\Projects\new-project\.scratch\bulk-b\ub-energy-heating-gp\.paperrepro-venv\Lib\site-packages\sklearn\gaussian_process\kernels.py:441: ConvergenceWarning: The optimal value found for dimension 4 of parameter k1__k2__length_scale is close to the specified lower bound 1e-05. Decreasing the bound and calling fit again may find a better value.
+  warnings.warn(
+E:\Projects\new-project\.scratch\bulk-b\ub-energy-heating-gp\.paperrepro-venv\Lib\site-packages\sklearn\gaussian_process\kernels.py:451: ConvergenceWarning: The optimal value found for dimension 5 of parameter k1__k2__length_scale is close to the specified upper bound 100000.0. Increasing the bound and calling fit again may find a better value.
+  warnings.warn(

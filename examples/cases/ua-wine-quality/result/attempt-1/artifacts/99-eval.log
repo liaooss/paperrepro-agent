@@ -1,0 +1,6 @@
+$ "E:\Projects\new-project\.scratch\bulk-a\ua-wine-quality\.paperrepro-venv\Scripts\python.exe" .paperrepro-harness/eval_wine_quality.py --data winequality-red.csv --seed 42
+exit=0 duration=1.8s timed_out=False
+
+dataset: winequality-red.csv rows=1599 folds=10 seed=42
+mae: 0.46758
+

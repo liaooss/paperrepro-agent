@@ -1,0 +1,6 @@
+$ "E:\Projects\new-project\.scratch\bulk-c\uc-wdbc-mlp\.paperrepro-venv\Scripts\python.exe" .paperrepro-harness/eval_wdbc_mlp.py --data wdbc.csv --seed 42
+exit=0 duration=1.6s timed_out=False
+
+dataset: wdbc.csv rows=569 features=30 train=455 val=114 seed=42
+accuracy: 0.9649
+

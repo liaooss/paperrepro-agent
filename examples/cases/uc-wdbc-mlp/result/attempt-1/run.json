@@ -1,0 +1,23 @@
+{
+  "recipe": "uc-wdbc-mlp",
+  "backend": "local",
+  "status": "ok",
+  "failure": "",
+  "failure_detail": "",
+  "metrics": {
+    "accuracy": 0.9649
+  },
+  "duration_s": 1.6,
+  "disk_gb": 0.31,
+  "artifacts": "E:\\Projects\\new-project\\examples\\cases\\uc-wdbc-mlp\\result\\attempt-1\\artifacts",
+  "workdir": "E:\\Projects\\new-project\\.scratch\\bulk-c\\uc-wdbc-mlp",
+  "commands": [
+    {
+      "cmd": "\"E:\\Projects\\new-project\\.scratch\\bulk-c\\uc-wdbc-mlp\\.paperrepro-venv\\Scripts\\python.exe\" .paperrepro-harness/eval_wdbc_mlp.py --data wdbc.csv --seed 42",
+      "exit_code": 0,
+      "duration_s": 1.58,
+      "timed_out": false,
+      "log_path": "E:\\Projects\\new-project\\examples\\cases\\uc-wdbc-mlp\\result\\attempt-1\\artifacts\\99-eval.log"
+    }
+  ]
+}

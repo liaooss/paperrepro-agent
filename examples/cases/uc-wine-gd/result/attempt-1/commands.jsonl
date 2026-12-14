@@ -1,0 +1,1 @@
+{"cmd": "\"E:\\Projects\\new-project\\.scratch\\bulk-c\\uc-wine-gd\\.paperrepro-venv\\Scripts\\python.exe\" .paperrepro-harness/eval_wine_gd.py --data wine.csv --seed 15", "exit_code": 0, "duration_s": 1.91, "timed_out": false, "log_path": "E:\\Projects\\new-project\\examples\\cases\\uc-wine-gd\\result\\attempt-1\\artifacts\\99-eval.log"}

@@ -20,7 +20,7 @@ time      0.6 min   disk 1.7 GB
 advice    use as a baseline
 ```
 
-当前版本 **0.13.0**，331 个测试，CI 全绿。
+当前版本 **0.14.0**，332 个测试，CI 全绿。
 
 ---
 
@@ -137,7 +137,7 @@ paperrepro web --runs runs/    # 打开 http://127.0.0.1:8765/
 
 不一致不是指控，是提问——可能是 README 过期、可能是同一个仓库里另一个实验、也可能确实是差异。
 
-## 六个真实案例
+## 二十个真实案例
 
 **DistilBERT / SST-2**（NLP）：论文报 91.3（Table 2），实测 **91.06**，差 **−0.24 点**，状态 **REPRODUCED**，可行性 **4.3/5**，建议"可用作基线"。
 
@@ -152,7 +152,7 @@ paperrepro web --runs runs/    # 打开 http://127.0.0.1:8765/
 
 **MIMIC-III benchmarks**：一个诚实的失败。静态判定 **R1**（数据在 PhysioNet 上需要申请授权），执行判定 **INSUFFICIENT_EVIDENCE**（`tensorflow==1.15.0` 在当前解释器上没有 wheel）。建议是"暂不能评估"——工具不对自己没测过的论文下判断。它同时演示了有界修复：去掉那个失效的版本钉之后安装过了，但代码是 Keras 2.1.2 时代写的，import 仍然失败，报告如实写"没有帮助"，补丁保留、checkout 还原。
 
-另外三个案例覆盖 CV、时间序列和图学习，全部是**从论文目标值到真实训练日志**的完整执行：
+另外四个案例覆盖 CV、时间序列、图学习和科学 ML，全部是**从论文目标值到真实训练日志**的完整执行：
 
 | 案例 | 领域 | 论文目标 | 实测 | 状态 |
 |---|---|---|---|---|
@@ -163,6 +163,29 @@ paperrepro web --runs runs/    # 打开 http://127.0.0.1:8765/
 
 四个都写明了对齐协议的细节与风险：Fashion-MNIST 的论文值是五次 shuffle 平均、这里用单种子；DLinear 必须用 look-back 336；pygcn 是作者声明的 proof-of-concept 且 CPU 结果非确定（多个种子在 81–84% 之间）；钙钛矿案例核对的是作者已算好的列、目标值出自图注而非编号表格。至此五个领域适配器（NLP/CV/时间序列/图学习/科学 ML）各有真实案例。容差据实测分布设定并在各案例 README 中披露，实测数字没有被改动。
 
+**Superconductor Tc**：UCI 超导数据的真实梯度提升重训，R² **0.9224** vs 论文 0.92（arXiv:1803.10260 §3.2.2/图 9），差 +0.24 点，**REPRODUCED**。论文用 R `xgboost` 且数值取自近似散文，因此这是等价模型而非逐位重写。
+
+**SMB LTE benchmarks**：第一条真实的 **BLOCKED** 案例。论文（arXiv:2609.04802 Table 3）声称 45.3% SMB LTE STR，但官方明确说明 600 条 SMB 金标与评测代码并未发布；真实抓取返回 HTTP 404，被归为 `DATA_UNAVAILABLE` → `BLOCKED`，不编造任何指标，只有作者解禁才能解锁。
+
+另外十二个案例是表格/科学 ML 的真实重训，全部 **REPRODUCED** 且 MATCH，人工参考标签谨慎（`CAUTIOUS`）：
+
+| 案例 | 论文目标 | 实测 | 状态 |
+|---|---|---|---|
+| **UA / WDBC SVM** | accuracy 0.98（arXiv:1807.01334 Table 2） | **0.9825**（+0.25 点） | REPRODUCED |
+| **UA / Pima DNN** | accuracy 0.8021（arXiv:1707.08386 Table 3） | **0.8052**（+0.31 点） | REPRODUCED |
+| **UA / UCI Wine OvR** | accuracy 0.9815（arXiv:2510.14449 Table 2） | **0.9815**（0.0 点） | REPRODUCED |
+| **UA / Wine Quality MID** | MAE 0.46216（arXiv:1810.08914 Table 7） | **0.46758**（+0.542 点） | REPRODUCED |
+| **UB / Concrete RF** | R² 0.903（arXiv:2611.01447 Table 2） | **0.9031**（+0.01 点） | REPRODUCED |
+| **UB / Concrete SVR** | R² 0.643（arXiv:2611.01447 Table 2） | **0.6429**（-0.01 点） | REPRODUCED |
+| **UB / Energy cooling RF** | R² 0.969（arXiv:2611.01447 Table 2） | **0.9687**（-0.03 点） | REPRODUCED |
+| **UB / Energy heating GP** | R² 0.998（arXiv:2611.01447 Table 2） | **0.9982**（+0.02 点） | REPRODUCED |
+| **UC / Adult income GB** | accuracy 0.8816（arXiv:1810.10076 Table 2） | **0.8746**（-0.70 点） | REPRODUCED |
+| **UC / Iris MLP** | accuracy 0.956（arXiv:2305.00987 Table 1A） | **0.9556**（-0.04 点） | REPRODUCED |
+| **UC / WDBC MLP** | accuracy 0.9472（arXiv:2305.00987 Table 1B） | **0.9649**（+1.77 点） | REPRODUCED |
+| **UC / Wine from-scratch GD** | accuracy 0.9259（arXiv:2510.14449 Results） | **0.9259**（0.0 点） | REPRODUCED |
+
+这些案例的论文数值均来自真实论文表格/散文，实测值均来自真实日志，逐条注意事项见各案例 README。
+
 完整报告（包括数字出现之前先坏掉的三件事）：
 [`examples/cases/distilbert-sst2`](examples/cases/distilbert-sst2/README.md) ·
 [`examples/cases/mimic3-benchmarks`](examples/cases/mimic3-benchmarks/README.md) ·
@@ -170,11 +193,25 @@ paperrepro web --runs runs/    # 打开 http://127.0.0.1:8765/
 [`examples/cases/dlinear-etth1`](examples/cases/dlinear-etth1/README.md) ·
 [`examples/cases/gcn-cora`](examples/cases/gcn-cora/README.md) ·
 [`examples/cases/perovskite-tau`](examples/cases/perovskite-tau/README.md) ·
+[`examples/cases/superconductor-tc`](examples/cases/superconductor-tc/README.md) ·
+[`examples/cases/smb-lte-blocked`](examples/cases/smb-lte-blocked/README.md) ·
+[`examples/cases/ua-breast-cancer`](examples/cases/ua-breast-cancer/README.md) ·
+[`examples/cases/ua-pima-diabetes`](examples/cases/ua-pima-diabetes/README.md) ·
+[`examples/cases/ua-uci-wine`](examples/cases/ua-uci-wine/README.md) ·
+[`examples/cases/ua-wine-quality`](examples/cases/ua-wine-quality/README.md) ·
+[`examples/cases/ub-concrete-rf`](examples/cases/ub-concrete-rf/README.md) ·
+[`examples/cases/ub-concrete-svr`](examples/cases/ub-concrete-svr/README.md) ·
+[`examples/cases/ub-energy-cooling-rf`](examples/cases/ub-energy-cooling-rf/README.md) ·
+[`examples/cases/ub-energy-heating-gp`](examples/cases/ub-energy-heating-gp/README.md) ·
+[`examples/cases/uc-adult-income`](examples/cases/uc-adult-income/README.md) ·
+[`examples/cases/uc-iris-mlp`](examples/cases/uc-iris-mlp/README.md) ·
+[`examples/cases/uc-wdbc-mlp`](examples/cases/uc-wdbc-mlp/README.md) ·
+[`examples/cases/uc-wine-gd`](examples/cases/uc-wine-gd/README.md) ·
 [`docs/REPRODUCTION_REPORT.md`](docs/REPRODUCTION_REPORT.md)。
 
 ## 基准评测
 
-对全部六个案例做了一次**判定一致性评测**：把每个已提交 `results.json` 的机器判定与人工标签对照，报告一致率、各类精确率/召回率和混淆矩阵。结果是 **6/6 判定一致、推荐一致性 6/6**。评测只读已提交的产物、不重跑实验；人工标签来自对证据日志的独立阅读，不是从机器判定复制。报告与清单在 [`docs/benchmark/`](docs/benchmark/)：
+对全部二十个案例做了一次**判定一致性评测**：把每个已提交 `results.json` 的机器判定与人工标签对照，报告一致率、各类精确率/召回率和混淆矩阵。结果是 **20/20 判定一致、推荐一致性 20/20**，其中 18 个 `REPRODUCED`、1 个真实的 `BLOCKED`、1 个 `INSUFFICIENT_EVIDENCE`。评测只读已提交的产物、不重跑实验；人工标签来自对证据日志的独立阅读，不是从机器判定复制。报告与清单在 [`docs/benchmark/`](docs/benchmark/)：
 
 ```bash
 python -m paperrepro benchmark --manifest docs/benchmark/manifest.json --out docs/benchmark
@@ -217,7 +254,7 @@ export PAPERREPRO_MODEL=deepseek-chat
 | [docs/TEST_REPORT.md](docs/TEST_REPORT.md) | 测试的覆盖范围与缺口 |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | 阶段划分与当前进度 |
 | [docs/REPRODUCTION_REPORT.md](docs/REPRODUCTION_REPORT.md) | 第一个真实执行的案例 |
-| [docs/benchmark/benchmark.md](docs/benchmark/benchmark.md) | 五案例判定一致性基准（准确率/精确率/召回率/混淆矩阵） |
+| [docs/benchmark/benchmark.md](docs/benchmark/benchmark.md) | 二十案例判定一致性基准（准确率/精确率/召回率/混淆矩阵） |
 
 ## 许可
 

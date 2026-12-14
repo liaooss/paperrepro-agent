@@ -1,0 +1,23 @@
+{
+  "name": "ub-energy-heating-gp",
+  "source": "curated",
+  "python": "3.14",
+  "install": [],
+  "data": [],
+  "eval_cmd": "{python} {harness}/harness.py --data energy.csv --target Y1 --splits 5",
+  "metric": "r2",
+  "metric_regex": "r2:\\s*(?P<value>\\d+\\.\\d+)",
+  "tolerance_abs": 0.5,
+  "tolerance_rel": 0.01,
+  "timeout_minutes": 15,
+  "budget_gb": 1.0,
+  "harness_dir": ".",
+  "target": {
+    "metric": "r2",
+    "raw_metric": "UCI Energy Efficiency heating-load (Y1) Gaussian-process regression out-of-sample R^2",
+    "dataset": "UCI Energy Efficiency (768 rows, 8 features), target Y1 heating load",
+    "value": "0.998",
+    "source": "arXiv:2611.01447, Table 2 'Main comparison' (section 5.2), Gaussian Process row / Energy-Heating column: R2 0.998, RMSE 0.470; values are means over 30 outer 80/20 splits with split seeds starting at 42"
+  },
+  "notes": "L3: retrains the paper's Gaussian-process reference (RBF + white noise, marginal-likelihood hyperparameters, normalize_y=True, standardised features) on the official UCI ENB2012 CSV. The paper averages 30 splits; this case averages the first five documented seeds (42-46) to keep each run under two minutes, a documented protocol deviation. RMSE is printed as a secondary line; r2 is the declared claim. Data and scikit-learn are pre-provisioned; install/data are empty."
+}

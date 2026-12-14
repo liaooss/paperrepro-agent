@@ -1,0 +1,7 @@
+$ "E:\Projects\new-project\.scratch\bulk-a\ua-uci-wine\.paperrepro-venv\Scripts\python.exe" .paperrepro-harness/eval_uci_wine.py --seed 15
+exit=0 duration=1.5s timed_out=False
+
+dataset: load_wine rows=178 features=13 train=142 test=36 seed=15
+per_class_accuracy: 0.9722, 0.9722, 1.0000
+accuracy: 0.9815
+

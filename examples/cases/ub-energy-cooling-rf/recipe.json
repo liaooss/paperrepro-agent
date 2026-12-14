@@ -1,0 +1,23 @@
+{
+  "name": "ub-energy-cooling-rf",
+  "source": "curated",
+  "python": "3.14",
+  "install": [],
+  "data": [],
+  "eval_cmd": "{python} {harness}/harness.py --data energy.csv --target Y2 --splits 30",
+  "metric": "r2",
+  "metric_regex": "r2:\\s*(?P<value>\\d+\\.\\d+)",
+  "tolerance_abs": 0.5,
+  "tolerance_rel": 0.01,
+  "timeout_minutes": 10,
+  "budget_gb": 1.0,
+  "harness_dir": ".",
+  "target": {
+    "metric": "r2",
+    "raw_metric": "UCI Energy Efficiency cooling-load (Y2) random-forest regression out-of-sample R^2",
+    "dataset": "UCI Energy Efficiency (768 rows, 8 features), target Y2 cooling load",
+    "value": "0.969",
+    "source": "arXiv:2611.01447, Table 2 'Main comparison' (section 5.2), Random Forest row / Energy-Cooling column: R2 0.969, RMSE 1.663; values are means over 30 outer 80/20 splits with split seeds starting at 42"
+  },
+  "notes": "L3: retrains the paper's random-forest reference (300 trees, max depth 10, standardised features) on the official UCI ENB2012 CSV, using only the eight UCI input features (the other load column is a target, never a predictor). The paper averages 30 outer 80/20 splits with split seeds starting at 42; this harness uses exactly seeds 42-71. RMSE is printed as a secondary line; r2 is the declared claim. Data and scikit-learn are pre-provisioned; install/data are empty."
+}

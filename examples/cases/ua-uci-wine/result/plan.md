@@ -1,0 +1,3 @@
+plan: ua-uci-wine (source: curated)
+  eval      : {python} {harness}/eval_uci_wine.py --seed 15
+  notes     : The paper specifies stratified 80/20 split with seed 15, StandardScaler fit on train, three One-vs-Rest binary logistic regressions, test accuracy per binary problem averaged arithmetically, and unregularised sklearn models. Its sklearn 1.4 spelling penalty=None is expressed as alpha=0 in the pre-provisioned scikit-learn 1.10. The paper reports per-class test accuracies 97.22/97.22/100 and mean 98.15. Tolerance 1 comparison point. Data and scikit-learn are pre-provisioned; install/data are empty.

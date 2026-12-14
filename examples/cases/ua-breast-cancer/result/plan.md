@@ -1,0 +1,3 @@
+plan: ua-breast-cancer (source: curated)
+  eval      : {python} {harness}/eval_breast_cancer.py --seed 42
+  notes     : The paper splits the 569 WDBC samples into 455 train / 114 test, reports 2 test misclassifications for a Gaussian-RBF SVM (Table 1) and 98% accuracy (Table 2). This harness uses sklearn's load_breast_cancer with an 80/20 stratified split (seed 42), StandardScaler fit on train only, and SVC(C=1, gamma='scale'). The paper selects SVM parameters by 10-fold CV from an unspecified finite grid; the sklearn defaults are used here. Tolerance 2 comparison points matches the paper's whole-percent rounding. Data and scikit-learn are pre-provisioned; install/data are empty.

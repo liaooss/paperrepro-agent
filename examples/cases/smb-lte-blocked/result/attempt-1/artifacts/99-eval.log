@@ -1,0 +1,29 @@
+$ "E:\Projects\new-project\.scratch\stmem\.paperrepro-venv\Scripts\python.exe" .paperrepro-harness/fetch_gold.py
+exit=1 duration=1.2s timed_out=False
+
+fetching https://raw.githubusercontent.com/Sealical/st-mem/b790beee7d58711399a84609405063ee24cb125c/benchmark/annotations.json
+
+[stderr]
+Traceback (most recent call last):
+  File "E:\Projects\new-project\.scratch\stmem\.paperrepro-harness\fetch_gold.py", line 51, in <module>
+    main()
+    ~~~~^^
+  File "E:\Projects\new-project\.scratch\stmem\.paperrepro-harness\fetch_gold.py", line 44, in main
+    with urllib.request.urlopen(url, timeout=60) as resp:
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "E:\tool\miniconda\Lib\urllib\request.py", line 187, in urlopen
+    return opener.open(url, data, timeout)
+           ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^
+  File "E:\tool\miniconda\Lib\urllib\request.py", line 493, in open
+    response = meth(req, response)
+  File "E:\tool\miniconda\Lib\urllib\request.py", line 602, in http_response
+    response = self.parent.error(
+        'http', request, response, code, msg, hdrs)
+  File "E:\tool\miniconda\Lib\urllib\request.py", line 531, in error
+    return self._call_chain(*args)
+           ~~~~~~~~~~~~~~~~^^^^^^^
+  File "E:\tool\miniconda\Lib\urllib\request.py", line 464, in _call_chain
+    result = func(*args)
+  File "E:\tool\miniconda\Lib\urllib\request.py", line 611, in http_error_default
+    raise HTTPError(req.full_url, code, msg, hdrs, fp)
+urllib.error.HTTPError: HTTP Error 404: Not Found

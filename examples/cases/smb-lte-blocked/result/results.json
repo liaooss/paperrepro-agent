@@ -1,0 +1,422 @@
+{
+  "schema": "paperrepro/run/v1",
+  "name": "smb-lte-blocked",
+  "paper": "E:\\Projects\\new-project\\examples\\cases\\smb-lte-blocked\\result\\paper\\paper.html",
+  "repo": ".scratch\\stmem",
+  "recipe": {
+    "name": "smb-lte-blocked",
+    "eval_cmd": "{python} {harness}/fetch_gold.py",
+    "install": [],
+    "data": [],
+    "python": "3.14",
+    "metric": "accuracy",
+    "metric_regex": "success:\\s*(?P<value>\\d+\\.\\d+)",
+    "tolerance_abs": 1.0,
+    "tolerance_rel": 0.01,
+    "timeout_minutes": 5,
+    "budget_gb": 1.0,
+    "source": "curated",
+    "notes": "An L3 attempt that ends BLOCKED, honestly. The paper's Table 3 numbers (LTE 45.3% STR / 48.7% LOR) are scored against 600 held-out SMB queries with gold temporal spans and boxes. The official release at the pinned commit states in benchmark/README.md that 'SMB annotations and evaluation code are not released here' and 'there is no announced dataset-release date'. The harness verifies that statement in the checkout, then really requests the annotation files from the pinned commit; urllib raises HTTP Error 404: Not Found, which paperrepro classifies as DATA_UNAVAILABLE -> BLOCKED. This is not an environment failure we can repair: only the authors can release the assets. No metric is fabricated. The secondary claim (LOR 48.7) is documented in the README but not separately scored because the same gold set blocks both.",
+    "claim_ids": [],
+    "env": {},
+    "harness_dir": ".paperrepro-harness",
+    "target": {
+      "metric": "accuracy",
+      "raw_metric": "Spatial Memory Benchmark STR success rate (%), LTE-based system",
+      "dataset": "SMB STR (300 queries)",
+      "value": "45.3",
+      "source": "arXiv:2609.04802v3 Table 3, row 'Ours (LTE)', column STR (%)"
+    },
+    "seeds": [],
+    "seed_flag": "--seed"
+  },
+  "plan": "plan: smb-lte-blocked (source: curated)\n  eval      : {python} {harness}/fetch_gold.py\n  notes     : An L3 attempt that ends BLOCKED, honestly. The paper's Table 3 numbers (LTE 45.3% STR / 48.7% LOR) are scored against 600 held-out SMB queries with gold temporal spans and boxes. The official release at the pinned commit states in benchmark/README.md that 'SMB annotations and evaluation code are not released here' and 'there is no announced dataset-release date'. The harness verifies that statement in the checkout, then really requests the annotation files from the pinned commit; urllib raises HTTP Error 404: Not Found, which paperrepro classifies as DATA_UNAVAILABLE -> BLOCKED. This is not an environment failure we can repair: only the authors can release the assets. No metric is fabricated. The secondary claim (LOR 48.7) is documented in the README but not separately scored because the same gold set blocks both.",
+  "status": "BLOCKED",
+  "status_reason": "the run stopped at DATA_UNAVAILABLE: urllib.error.HTTPError: HTTP Error 404: Not Found",
+  "run": {
+    "recipe": "smb-lte-blocked",
+    "backend": "local",
+    "status": "failed",
+    "failure": "DATA_UNAVAILABLE",
+    "failure_detail": "urllib.error.HTTPError: HTTP Error 404: Not Found",
+    "metrics": {},
+    "duration_s": 18.9,
+    "disk_gb": 0.01,
+    "artifacts": "E:\\Projects\\new-project\\examples\\cases\\smb-lte-blocked\\result\\attempt-1\\artifacts",
+    "workdir": "E:\\Projects\\new-project\\.scratch\\stmem",
+    "commands": [
+      {
+        "cmd": "\"E:\\Projects\\new-project\\.scratch\\stmem\\.paperrepro-venv\\Scripts\\python.exe\" .paperrepro-harness/fetch_gold.py",
+        "exit_code": 1,
+        "duration_s": 1.16,
+        "timed_out": false,
+        "log_path": "E:\\Projects\\new-project\\examples\\cases\\smb-lte-blocked\\result\\attempt-1\\artifacts\\99-eval.log"
+      }
+    ]
+  },
+  "claims": [
+    {
+      "id": "T01",
+      "metric": "accuracy",
+      "raw_metric": "Spatial Memory Benchmark STR success rate (%), LTE-based system",
+      "value": "45.3",
+      "row_label": "",
+      "dataset": "SMB STR (300 queries)",
+      "split": "",
+      "role": "paper",
+      "level": "E3",
+      "gaps": [
+        "dataset 'SMB STR (300 queries)' is never referenced in the repository",
+        "the reported value 45.3 appears nowhere in the code or result files",
+        "the link between this implementation and the reported number is indirect"
+      ],
+      "notes": "Target supplied by the recipe because the paper table could not be parsed automatically.",
+      "evidence": [
+        {
+          "kind": "paper",
+          "ref": "arXiv:2609.04802v3 Table 3, row 'Ours (LTE)', column STR (%)",
+          "text": "declared target: accuracy = 45.3",
+          "detail": ""
+        }
+      ],
+      "code_evidence": [
+        {
+          "kind": "code",
+          "ref": "docs/demo.md:55",
+          "text": "not an accuracy evaluation.",
+          "detail": "Spatial Memory Benchmark STR success rate (%), LTE-based system implementation"
+        },
+        {
+          "kind": "code",
+          "ref": "docs/video-demo.md:196",
+          "text": "anchor as an identity check. It tests functional consistency, not retrieval accuracy.",
+          "detail": "Spatial Memory Benchmark STR success rate (%), LTE-based system implementation"
+        }
+      ]
+    }
+  ],
+  "audit": [],
+  "repairs": [],
+  "original_failure": "DATA_UNAVAILABLE",
+  "seeds": null,
+  "smoke": {
+    "enabled": true,
+    "syntax_ok": true,
+    "entry_ok": false,
+    "manifest_ok": true,
+    "checked": 0,
+    "errors": [
+      "no entry point found, so nothing could be smoke-run"
+    ]
+  },
+  "domain_profile": null,
+  "adapter_metrics": {},
+  "evaluation": {
+    "reproducibility_status": "BLOCKED",
+    "recommendation": "CANNOT_ASSESS",
+    "recommendation_label": "cannot assess from the available evidence",
+    "max_score": 5.0,
+    "scores": {
+      "reproducibility": 1.0,
+      "paper_code_consistency": 0.0,
+      "experiment_completeness": 0.25,
+      "result_stability": 1.1,
+      "method_clarity": 0.0,
+      "research_value": 1.62
+    },
+    "dimensions": [
+      {
+        "name": "reproducibility",
+        "score": 1.0,
+        "max_score": 5.0,
+        "rationale": "Status blocked by missing external assets is based on no comparable outcome; the score reflects the absence of measurement rather than a claim about paper quality.",
+        "evidence": [
+          "status_reason: the run stopped at DATA_UNAVAILABLE: urllib.error.HTTPError: HTTP Error 404: Not Found",
+          "outcomes: NOT_RUN=1",
+          "outcomes: T01:NOT_RUN",
+          "run: status=failed, metrics=0 parsed, failure=DATA_UNAVAILABLE (urllib.error.HTTPError: HTTP Error 404: Not Found)",
+          "claims: 1 paper claim(s) available for comparison"
+        ]
+      },
+      {
+        "name": "paper_code_consistency",
+        "score": 0.0,
+        "max_score": 5.0,
+        "rationale": "Claim evidence and parameter audit are combined deterministically: 1 paper claim(s): E3=1; no parameter audit rows were available; consistency is unknown. 3 explicit claim gap(s) and blocker/major findings are deducted.",
+        "evidence": [
+          "claims: 1 paper claim(s), evidence levels T01=E3",
+          "claims: paper refs arXiv:2609.04802v3 Table 3, row 'Ours (LTE)', column STR (%)",
+          "claims: 3 gap(s), e.g. dataset 'SMB STR (300 queries)' is never referenced in the repository",
+          "audit: no parameter consistency check was available",
+          "findings: blocker=1, major=1, minor=3, info=2",
+          "findings: RC04/blocker Checkpoints referenced but not released",
+          "findings: RC07/major No executable entry point",
+          "findings: RC06/minor No random-seed control"
+        ]
+      },
+      {
+        "name": "experiment_completeness",
+        "score": 0.25,
+        "max_score": 5.0,
+        "rationale": "Experiment completeness weights claim coverage (0/1 comparable), run status failed (DATA_UNAVAILABLE), 0 audit row(s) and 0/0 successful seed run(s).",
+        "evidence": [
+          "outcomes: NOT_RUN=1",
+          "outcomes: T01:NOT_RUN",
+          "audit: no parameter consistency check was available",
+          "seed_summary: absent; no standard deviation or multi-seed spread is available; cannot claim statistical significance",
+          "run: status=failed, metrics=0 parsed, failure=DATA_UNAVAILABLE (urllib.error.HTTPError: HTTP Error 404: Not Found)"
+        ]
+      },
+      {
+        "name": "result_stability",
+        "score": 1.1,
+        "max_score": 5.0,
+        "rationale": "No standard deviation from at least two successful seeds is available (run status failed (DATA_UNAVAILABLE)); a single result cannot support a statistical significance claim.",
+        "evidence": [
+          "seed_summary: absent; no standard deviation or multi-seed spread is available; cannot claim statistical significance",
+          "outcomes: NOT_RUN=1",
+          "outcomes: T01:NOT_RUN"
+        ]
+      },
+      {
+        "name": "method_clarity",
+        "score": 0.0,
+        "max_score": 5.0,
+        "rationale": "Method clarity uses paper/code parameter rows and claim gaps (no audit rows were available, so method description is only partially checked). It measures whether the method is described and implemented coherently, not whether the reported number was matched.",
+        "evidence": [
+          "claims: 1 paper claim(s), evidence levels T01=E3",
+          "claims: paper refs arXiv:2609.04802v3 Table 3, row 'Ours (LTE)', column STR (%)",
+          "claims: 3 gap(s), e.g. dataset 'SMB STR (300 queries)' is never referenced in the repository",
+          "audit: no parameter consistency check was available",
+          "findings: blocker=1, major=1, minor=3, info=2",
+          "findings: RC04/blocker Checkpoints referenced but not released",
+          "findings: RC07/major No executable entry point",
+          "findings: RC06/minor No random-seed control"
+        ]
+      },
+      {
+        "name": "research_value",
+        "score": 1.62,
+        "max_score": 5.0,
+        "rationale": "Research value is scored only from the paper's quantitative claims, static evidence and non-author-dependent quality findings; reproduction outcomes, run status and seed spread never enter this dimension. 1 paper claim(s): E3=1; no parameter audit rows were available; consistency is unknown. A reproduced number does not prove academic value, and a failed reproduction does not erase it.",
+        "evidence": [
+          "claims: 1 paper claim(s), evidence levels T01=E3",
+          "claims: paper refs arXiv:2609.04802v3 Table 3, row 'Ours (LTE)', column STR (%)",
+          "claims: 3 gap(s), e.g. dataset 'SMB STR (300 queries)' is never referenced in the repository",
+          "audit: no parameter consistency check was available",
+          "findings: blocker=1, major=1, minor=3, info=2",
+          "findings: RC04/blocker Checkpoints referenced but not released",
+          "findings: RC07/major No executable entry point",
+          "findings: RC06/minor No random-seed control",
+          "research_value: intentionally independent of outcomes, run status and seed_summary"
+        ]
+      }
+    ],
+    "rationale": "复现结论为 blocked by missing external assets（BLOCKED）：the run stopped at DATA_UNAVAILABLE: urllib.error.HTTPError: HTTP Error 404: Not Found. 可复现性 1.00/5，科研参考价值 1.62/5，两者按不同证据独立评分。 原则：复现成功不等于学术价值高；无法复现不等于无价值；没有标准差或多 seeds 时不能声称统计显著。Reproduction success is not academic value; failure to reproduce is not evidence of no value; without standard deviation or multiple seeds we make no claim of statistical significance. 建议 CANNOT_ASSESS：the run was blocked or produced no comparable evidence, so this report makes no reproducibility verdict。",
+    "uncertainty": "Deterministic heuristic scoring over recorded artifacts; no LLM scoring, peer review or novelty database. One environment and one recipe; protocol differences in split, preprocessing or metric definition may remain. No standard deviation or multi-seed spread is available; cannot claim statistical significance. No comparable measurement was obtained; the dimension scores must not be read as a verdict on the paper. result_stability=1.10/5 reflects only the available seed evidence.",
+    "evidence": [
+      "status_reason: the run stopped at DATA_UNAVAILABLE: urllib.error.HTTPError: HTTP Error 404: Not Found",
+      "outcomes: NOT_RUN=1",
+      "outcomes: T01:NOT_RUN",
+      "run: status=failed, metrics=0 parsed, failure=DATA_UNAVAILABLE (urllib.error.HTTPError: HTTP Error 404: Not Found)",
+      "claims: 1 paper claim(s) available for comparison",
+      "claims: 1 paper claim(s), evidence levels T01=E3",
+      "claims: paper refs arXiv:2609.04802v3 Table 3, row 'Ours (LTE)', column STR (%)",
+      "claims: 3 gap(s), e.g. dataset 'SMB STR (300 queries)' is never referenced in the repository",
+      "audit: no parameter consistency check was available",
+      "findings: blocker=1, major=1, minor=3, info=2",
+      "findings: RC04/blocker Checkpoints referenced but not released",
+      "findings: RC07/major No executable entry point",
+      "findings: RC06/minor No random-seed control",
+      "seed_summary: absent; no standard deviation or multi-seed spread is available; cannot claim statistical significance",
+      "research_value: intentionally independent of outcomes, run status and seed_summary"
+    ],
+    "principles": "原则：复现成功不等于学术价值高；无法复现不等于无价值；没有标准差或多 seeds 时不能声称统计显著。Reproduction success is not academic value; failure to reproduce is not evidence of no value; without standard deviation or multiple seeds we make no claim of statistical significance."
+  },
+  "recommendation": {
+    "verdict": "CANNOT_ASSESS",
+    "label": "cannot be assessed",
+    "headline": "We could not obtain a measurement, so this report makes no claim about the paper's reproducibility.",
+    "conditions": [
+      "unblock: DATA_UNAVAILABLE: urllib.error.HTTPError: HTTP Error 404: Not Found",
+      "unblock: no measured value to compare against the paper"
+    ],
+    "cost_note": "about 0 min per run; a 3-seed comparison costs ~0.0 machine-hours, plus your own data preparation"
+  },
+  "outcomes": [
+    {
+      "claim_id": "T01",
+      "metric": "accuracy",
+      "raw_metric": "Spatial Memory Benchmark STR success rate (%), LTE-based system",
+      "paper_value": "45.3",
+      "measured": null,
+      "delta": null,
+      "status": "NOT_RUN",
+      "note": "the run did not report this metric"
+    }
+  ],
+  "outcome_summary": {
+    "NOT_RUN": 1
+  },
+  "viability": {
+    "score": 1.7,
+    "recommendation": "AVOID",
+    "label": "do not use as a baseline yet",
+    "dimensions": [
+      {
+        "name": "executability",
+        "score": 1.0,
+        "note": "run status failed (DATA_UNAVAILABLE)"
+      },
+      {
+        "name": "fidelity",
+        "score": 0.0,
+        "note": "no claim could be compared"
+      },
+      {
+        "name": "cost",
+        "score": 2.5,
+        "note": "0 min, 0.0 GB on disk (run did not complete; cost is a lower bound)"
+      },
+      {
+        "name": "comparability",
+        "score": 3.0,
+        "note": "protocol must be checked by hand: split, preprocessing and metric definition"
+      },
+      {
+        "name": "openness",
+        "score": 2.0,
+        "note": "no licence file"
+      }
+    ],
+    "blockers": [
+      "DATA_UNAVAILABLE: urllib.error.HTTPError: HTTP Error 404: Not Found",
+      "no measured value to compare against the paper"
+    ]
+  },
+  "findings": [
+    {
+      "rule_id": "RC04",
+      "title": "Checkpoints referenced but not released",
+      "severity": "blocker",
+      "detail": "4 checkpoint file(s) are referenced by path but none exist in the repository (dinov2_vitb14_pretrain.pth, droid.pth, metric_depth_vit_small_800k.pth). Evaluation cannot start without them, and only the authors can publish them.",
+      "author_dependent": true,
+      "evidence": [
+        {
+          "kind": "code",
+          "ref": "docs/video-demo.md:69",
+          "text": "| SAM3 native video checkpoint | `checkpoints/sam3/sam3.pt` | [facebook/sam3](https://huggingface.co/facebook/sam3) |",
+          "detail": "missing checkpoint checkpoints/sam3/sam3.pt"
+        },
+        {
+          "kind": "code",
+          "ref": "docs/video-demo.md:70",
+          "text": "| DINOv2 ViT-B/14 | `checkpoints/dinov2/dinov2_vitb14_pretrain.pth` | [DINOv2 models](https://github.com/facebookresearch/dinov2#pretrained-models) |",
+          "detail": "missing checkpoint checkpoints/dinov2/dinov2_vitb14_pretrain.pth"
+        },
+        {
+          "kind": "code",
+          "ref": "docs/video-demo.md:104",
+          "text": "<TORCH_HOME>/hub/droid_slam/droid.pth",
+          "detail": "missing checkpoint /hub/droid_slam/droid.pth"
+        },
+        {
+          "kind": "code",
+          "ref": "docs/video-demo.md:106",
+          "text": "<TORCH_HOME>/hub/checkpoints/metric_depth_vit_small_800k.pth",
+          "detail": "missing checkpoint /hub/checkpoints/metric_depth_vit_small_800k.pth"
+        }
+      ]
+    },
+    {
+      "rule_id": "RC07",
+      "title": "No executable entry point",
+      "severity": "major",
+      "detail": "No __main__ guard, CLI parser or conventional entry script (train.py, eval.py, ...). There is nothing obvious to run.",
+      "author_dependent": false,
+      "evidence": [
+        {
+          "kind": "code",
+          "ref": "repository-wide scan",
+          "text": "",
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "rule_id": "RC06",
+      "title": "No random-seed control",
+      "severity": "minor",
+      "detail": "Nothing in the repository fixes random, numpy or framework seeds, so a re-run samples a different point in the training distribution and the reported number cannot be reproduced exactly.",
+      "author_dependent": false,
+      "evidence": [
+        {
+          "kind": "code",
+          "ref": "repository-wide scan",
+          "text": "",
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "rule_id": "RC08",
+      "title": "README does not say how to install or run",
+      "severity": "minor",
+      "detail": "No pip/conda/make invocation was found in the README, so the intended environment and command are left to the reader to guess.",
+      "author_dependent": false,
+      "evidence": [
+        {
+          "kind": "code",
+          "ref": "README.md",
+          "text": "",
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "rule_id": "RC12",
+      "title": "GPU requirement undocumented",
+      "severity": "minor",
+      "detail": "The code moves tensors to CUDA but no GPU model, memory size or driver version is stated, so the compute budget of a reproduction is unbounded.",
+      "author_dependent": false,
+      "evidence": [
+        {
+          "kind": "code",
+          "ref": "repository-wide scan",
+          "text": "",
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "rule_id": "RC10",
+      "title": "No tests",
+      "severity": "info",
+      "detail": "Nothing verifies the implementation against known-good behaviour, so a silent bug in the pipeline looks exactly like a reproduction failure.",
+      "author_dependent": false,
+      "evidence": [
+        {
+          "kind": "code",
+          "ref": "repository-wide scan",
+          "text": "",
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "rule_id": "RC15",
+      "title": "No licence file",
+      "severity": "info",
+      "detail": "Without an explicit licence the code is all-rights-reserved by default, which blocks reuse and redistribution even when it runs.",
+      "author_dependent": false,
+      "evidence": [
+        {
+          "kind": "code",
+          "ref": "repository root",
+          "text": "",
+          "detail": ""
+        }
+      ]
+    }
+  ]
+}

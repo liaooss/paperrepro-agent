@@ -1,0 +1,9 @@
+$ "E:\Projects\new-project\.scratch\bulk-c\uc-wine-gd\.paperrepro-venv\Scripts\python.exe" .paperrepro-harness/eval_wine_gd.py --data wine.csv --seed 15
+exit=0 duration=1.9s timed_out=False
+
+dataset: wine.csv rows=178 features=13 seed=15
+class0: 0.9722
+class1: 0.9444
+class2: 0.8611
+accuracy: 0.9259
+

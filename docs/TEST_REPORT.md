@@ -1,12 +1,12 @@
 # Test report
 
-Last run: 2026-12-12, local Windows 11 / Python 3.14.8, and GitHub Actions
+Last run: 2026-12-14, local Windows 11 / Python 3.14.8, and GitHub Actions
 (Ubuntu + Windows, Python 3.10 / 3.12 / 3.13).
 
 ## Summary
 
 ```
-Ran 331 tests in ~90s
+Ran 332 tests in ~96s
 OK
 ```
 
@@ -27,7 +27,7 @@ need an interpreter create a throw-away virtualenv.
 | Static report/API | 9 | sections present, evidence pointers, JSON schema, plan checkboxes |
 | CLI | 14 | exit codes, plan-only safety, batch and queue commands, error paths |
 | Recipe | 7 | validation, defaults, shipped recipe |
-| Execution runner + acquisition | 12 | command order, failure classification, PDF/tar safety, adapter metric integration |
+| Execution runner + acquisition | 13 | command order, failure classification (incl. HTTP 404 -> DATA_UNAVAILABLE), PDF/tar safety, adapter metric integration |
 | Metric parsing | 6 | regex precedence, JSON lines, generic scan, percent conversion |
 | Comparison | 10 | fraction/point normalisation in both directions, MATCH/CLOSE/MISMATCH/NOT_RUN |
 | Viability | 6 | dimension completeness, penalties, missing-asset verdict |
@@ -58,7 +58,7 @@ need an interpreter create a throw-away virtualenv.
 | Real-network acquisition | CI is offline by design | tarball fallback and URL download tested with mocks |
 | LLM live API | needs a key | client tested for degradation, JSON robustness and citation validation |
 | Real case per domain adapter | needs datasets, paper tables and compute | all five adapters have committed real cases (NLP, CV, time series, graph learning, scientific ML) |
-| 20-release benchmark | measurement work, not code | a 6-case benchmark reports verdict precision/recall; the 20-release target is not complete |
+| 20-release benchmark | measurement complete, not code | a 20-case benchmark reports verdict precision/recall; human labels are same-analyst, so agreement is not proof of general correctness |
 
 ## Reproduce
 

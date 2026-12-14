@@ -85,12 +85,13 @@ This is the useful case for the repair feature: an environment failure it *can*
 fix moves the run one step forward, and the remaining blocker is the one that was
 never repairable - the data.
 
-## What is still unexercised
+## Relation to the BLOCKED case
 
-The `BLOCKED` status (missing checkpoints, data unavailable *at runtime*) is
-covered by unit tests but has not yet been produced by a real case; this case
-fails earlier, at environment build time. That gap is recorded in
-`docs/ROADMAP.md`.
+This case fails earlier, at environment build time (`ENV_CONFLICT`), so its
+verdict is `INSUFFICIENT_EVIDENCE`, not `BLOCKED`. The `BLOCKED` status — assets
+unavailable *at runtime* — is now exercised by a real case, `smb-lte-blocked`
+(arXiv:2609.04802), whose fetch of unreleased gold annotations returns a real
+HTTP 404.
 
 ## Artifacts
 

@@ -1,0 +1,1 @@
+{"cmd": "\"E:\\Projects\\new-project\\.scratch\\bulk-b\\ub-energy-heating-gp\\.paperrepro-venv\\Scripts\\python.exe\" .paperrepro-harness/harness.py --data energy.csv --target Y1 --splits 5", "exit_code": 0, "duration_s": 41.2, "timed_out": false, "log_path": "E:\\Projects\\new-project\\examples\\cases\\ub-energy-heating-gp\\result\\attempt-1\\artifacts\\99-eval.log"}

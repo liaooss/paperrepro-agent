@@ -1,0 +1,23 @@
+{
+  "name": "ub-concrete-svr",
+  "source": "curated",
+  "python": "3.14",
+  "install": [],
+  "data": [],
+  "eval_cmd": "{python} {harness}/harness.py --data concrete.csv --splits 30",
+  "metric": "r2",
+  "metric_regex": "r2:\\s*(?P<value>\\d+\\.\\d+)",
+  "tolerance_abs": 0.5,
+  "tolerance_rel": 0.01,
+  "timeout_minutes": 10,
+  "budget_gb": 1.0,
+  "harness_dir": ".",
+  "target": {
+    "metric": "r2",
+    "raw_metric": "UCI Concrete compressive-strength support-vector regression out-of-sample R^2",
+    "dataset": "UCI Concrete Compressive Strength (1030 rows, 8 features)",
+    "value": "0.643",
+    "source": "arXiv:2611.01447, Table 2 'Main comparison' (section 5.2), SVR row / Concrete column: R2 0.643, RMSE 9.967; values are means over 30 outer 80/20 splits with split seeds starting at 42"
+  },
+  "notes": "L3: retrains the paper's SVR reference (RBF kernel, C=1, gamma=scale, standardised features) on the official UCI Concrete CSV. The paper averages 30 outer 80/20 splits with split seeds starting at 42; this harness uses exactly seeds 42-71. RMSE is printed as a secondary line; r2 is the declared claim. Data and scikit-learn are pre-provisioned; install/data are empty."
+}

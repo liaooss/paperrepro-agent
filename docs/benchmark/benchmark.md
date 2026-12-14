@@ -1,6 +1,6 @@
 # Reproduction benchmark
 
-Cases: **6**  
+Cases: **20**  
 Verdict accuracy: **100%**  
 Reference recommendation agreement: **100%**
 
@@ -14,12 +14,26 @@ Reference recommendation agreement: **100%**
 | dlinear-etth1 | time_series | REPRODUCED | REPRODUCED | yes | 0.375 | 38.414 | 0.914 |
 | fashion-mnist-mlp | computer_vision | REPRODUCED | REPRODUCED | yes | 0.871 | 87.93 | 0.83 |
 | perovskite-tau | scientific_ml | REPRODUCED | REPRODUCED | yes | 0.92 | 91.67 | -0.33 |
+| smb-lte-blocked | nlp | BLOCKED | BLOCKED | yes | 45.3 | — | — |
+| superconductor-tc | scientific_ml | REPRODUCED | REPRODUCED | yes | 0.92 | 92.24 | 0.24 |
+| ua-breast-cancer | scientific_ml | REPRODUCED | REPRODUCED | yes | 0.98 | 98.25 | 0.25 |
+| ua-pima-diabetes | scientific_ml | REPRODUCED | REPRODUCED | yes | 0.8021 | 80.52 | 0.31 |
+| ua-uci-wine | scientific_ml | REPRODUCED | REPRODUCED | yes | 0.9815 | 98.15 | 0.0 |
+| ua-wine-quality | scientific_ml | REPRODUCED | REPRODUCED | yes | 0.46216 | 46.758 | 0.542 |
+| ub-concrete-rf | scientific_ml | REPRODUCED | REPRODUCED | yes | 0.903 | 90.31 | 0.01 |
+| ub-concrete-svr | scientific_ml | REPRODUCED | REPRODUCED | yes | 0.643 | 64.29 | -0.01 |
+| ub-energy-cooling-rf | scientific_ml | REPRODUCED | REPRODUCED | yes | 0.969 | 96.87 | -0.03 |
+| ub-energy-heating-gp | scientific_ml | REPRODUCED | REPRODUCED | yes | 0.998 | 99.82 | 0.02 |
+| uc-adult-income | scientific_ml | REPRODUCED | REPRODUCED | yes | 0.8816 | 87.46 | -0.7 |
+| uc-iris-mlp | scientific_ml | REPRODUCED | REPRODUCED | yes | 0.956 | 95.56 | -0.04 |
+| uc-wdbc-mlp | scientific_ml | REPRODUCED | REPRODUCED | yes | 0.9472 | 96.49 | 1.77 |
+| uc-wine-gd | scientific_ml | REPRODUCED | REPRODUCED | yes | 0.9259 | 92.59 | 0.0 |
 
 ## Per-class precision / recall
 
 | Verdict | Precision | Recall |
 |---|---:|---:|
-| BLOCKED | 0.00 | 0.00 |
+| BLOCKED | 1.00 | 1.00 |
 | INSUFFICIENT_EVIDENCE | 1.00 | 1.00 |
 | NOT_REPRODUCED | 0.00 | 0.00 |
 | PARTIALLY_REPRODUCED | 0.00 | 0.00 |
@@ -29,11 +43,11 @@ Reference recommendation agreement: **100%**
 
 | expected \ predicted | BLOCKED | INSUFFICIENT_EVIDENCE | NOT_REPRODUCED | PARTIALLY_REPRODUCED | REPRODUCED |
 |---|---:|---:|---:|---:|---:|
-| BLOCKED | 0 | 0 | 0 | 0 | 0 |
+| BLOCKED | 1 | 0 | 0 | 0 | 0 |
 | INSUFFICIENT_EVIDENCE | 0 | 1 | 0 | 0 | 0 |
 | NOT_REPRODUCED | 0 | 0 | 0 | 0 | 0 |
 | PARTIALLY_REPRODUCED | 0 | 0 | 0 | 0 | 0 |
-| REPRODUCED | 0 | 0 | 0 | 0 | 5 |
+| REPRODUCED | 0 | 0 | 0 | 0 | 18 |
 
 ## Limits
 

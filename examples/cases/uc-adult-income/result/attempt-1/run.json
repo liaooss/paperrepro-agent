@@ -1,0 +1,23 @@
+{
+  "recipe": "uc-adult-income",
+  "backend": "local",
+  "status": "ok",
+  "failure": "",
+  "failure_detail": "",
+  "metrics": {
+    "accuracy": 0.8746
+  },
+  "duration_s": 2.5,
+  "disk_gb": 0.31,
+  "artifacts": "E:\\Projects\\new-project\\examples\\cases\\uc-adult-income\\result\\attempt-1\\artifacts",
+  "workdir": "E:\\Projects\\new-project\\.scratch\\bulk-c\\uc-adult-income",
+  "commands": [
+    {
+      "cmd": "\"E:\\Projects\\new-project\\.scratch\\bulk-c\\uc-adult-income\\.paperrepro-venv\\Scripts\\python.exe\" .paperrepro-harness/eval_adult.py --data adult.csv --seed 42",
+      "exit_code": 0,
+      "duration_s": 2.48,
+      "timed_out": false,
+      "log_path": "E:\\Projects\\new-project\\examples\\cases\\uc-adult-income\\result\\attempt-1\\artifacts\\99-eval.log"
+    }
+  ]
+}

@@ -1,0 +1,3 @@
+plan: uc-iris-mlp (source: curated)
+  eval      : {python} {harness}/eval_iris_mlp.py --data iris.csv --seed 42
+  notes     : L3: trains a scikit-learn MLPClassifier (one 10-unit hidden layer) on the UCI Iris data with the paper's 70/30 split and seed 42. The paper's network is a TensorFlow fully-connected MLP with no fixed seed; this is an equivalent statistical model, not the identical implementation. Measured 0.9556 vs paper 0.956, delta -0.04 points -- MATCH within tolerance_abs 1.0. Data and scikit-learn are pre-provisioned; install/data are empty.

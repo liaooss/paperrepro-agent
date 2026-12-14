@@ -1,0 +1,23 @@
+{
+  "name": "uc-wdbc-mlp",
+  "source": "curated",
+  "python": "3.14",
+  "install": [],
+  "data": [],
+  "eval_cmd": "{python} {harness}/eval_wdbc_mlp.py --data wdbc.csv --seed 42",
+  "metric": "accuracy",
+  "metric_regex": "accuracy:\\s*(?P<value>\\d+\\.\\d+)",
+  "tolerance_abs": 2.5,
+  "tolerance_rel": 0.03,
+  "timeout_minutes": 5,
+  "budget_gb": 1.0,
+  "harness_dir": ".",
+  "target": {
+    "metric": "accuracy",
+    "raw_metric": "WDBC, MLP trained on real-world data (abundance condition): mean validation accuracy (fraction)",
+    "dataset": "Breast Cancer Wisconsin Diagnostic (569 rows, 30 features, 2 classes)",
+    "value": "0.9472",
+    "source": "arXiv:2305.00987 Section 3.3.2 and Table 1B ('0.9472' mean accuracy for neural networks trained on real-world WDBC training/testing batches, 80% train / 20% validation, abundance of real data)"
+  },
+  "notes": "L3: trains a scikit-learn MLPClassifier (one 10-unit hidden layer) on the UCI WDBC data with the paper's 80/20 split and seed 42. The paper's network is a TensorFlow fully-connected MLP with no fixed seed; this is an equivalent statistical model, not the identical implementation. Measured 0.9649 vs paper 0.9472, delta +1.77 points -- MATCH within tolerance_abs 2.5 (a single seeded split vs the paper's mean over random TensorFlow splits). Data and scikit-learn are pre-provisioned; install/data are empty."
+}

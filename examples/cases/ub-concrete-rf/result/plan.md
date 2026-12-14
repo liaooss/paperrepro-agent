@@ -1,0 +1,3 @@
+plan: ub-concrete-rf (source: curated)
+  eval      : {python} {harness}/harness.py --data concrete.csv --splits 30
+  notes     : L3: retrains the paper's random-forest reference (300 trees, max depth 10, standardised features) on the official UCI Concrete CSV. The paper averages 30 outer 80/20 splits with split seeds starting at 42; this harness uses exactly seeds 42-71. RMSE is printed as a secondary line; r2 is the declared claim. Data and scikit-learn are pre-provisioned; install/data are empty.

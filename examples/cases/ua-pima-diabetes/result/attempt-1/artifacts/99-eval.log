@@ -1,0 +1,6 @@
+$ "E:\Projects\new-project\.scratch\bulk-a\ua-pima-diabetes\.paperrepro-venv\Scripts\python.exe" .paperrepro-harness/eval_pima_diabetes.py --data pima.csv --seed 42
+exit=0 duration=3.9s timed_out=False
+
+dataset: pima.csv rows=768 features=8 train=691 test=77 seed=42
+accuracy: 0.8052
+

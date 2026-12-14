@@ -1,0 +1,23 @@
+{
+  "recipe": "ub-energy-cooling-rf",
+  "backend": "local",
+  "status": "ok",
+  "failure": "",
+  "failure_detail": "",
+  "metrics": {
+    "r2": 0.9687
+  },
+  "duration_s": 15.3,
+  "disk_gb": 0.31,
+  "artifacts": "E:\\Projects\\new-project\\examples\\cases\\ub-energy-cooling-rf\\result\\attempt-1\\artifacts",
+  "workdir": "E:\\Projects\\new-project\\.scratch\\bulk-b\\ub-energy-cooling-rf",
+  "commands": [
+    {
+      "cmd": "\"E:\\Projects\\new-project\\.scratch\\bulk-b\\ub-energy-cooling-rf\\.paperrepro-venv\\Scripts\\python.exe\" .paperrepro-harness/harness.py --data energy.csv --target Y2 --splits 30",
+      "exit_code": 0,
+      "duration_s": 15.34,
+      "timed_out": false,
+      "log_path": "E:\\Projects\\new-project\\examples\\cases\\ub-energy-cooling-rf\\result\\attempt-1\\artifacts\\99-eval.log"
+    }
+  ]
+}

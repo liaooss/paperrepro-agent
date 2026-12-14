@@ -1,0 +1,23 @@
+{
+  "name": "uc-iris-mlp",
+  "source": "curated",
+  "python": "3.14",
+  "install": [],
+  "data": [],
+  "eval_cmd": "{python} {harness}/eval_iris_mlp.py --data iris.csv --seed 42",
+  "metric": "accuracy",
+  "metric_regex": "accuracy:\\s*(?P<value>\\d+\\.\\d+)",
+  "tolerance_abs": 1.0,
+  "tolerance_rel": 0.02,
+  "timeout_minutes": 5,
+  "budget_gb": 1.0,
+  "harness_dir": ".",
+  "target": {
+    "metric": "accuracy",
+    "raw_metric": "UCI Iris, MLP trained on real-world data (abundance condition): mean validation accuracy (fraction)",
+    "dataset": "UCI Iris (150 rows, 4 features, 3 classes)",
+    "value": "0.956",
+    "source": "arXiv:2305.00987 Section 3.3.1 and Table 1A ('mean accuracy ... 0.956' for neural networks trained on real-world Iris training/testing batches, 70% train / 30% validation, abundance of real data)"
+  },
+  "notes": "L3: trains a scikit-learn MLPClassifier (one 10-unit hidden layer) on the UCI Iris data with the paper's 70/30 split and seed 42. The paper's network is a TensorFlow fully-connected MLP with no fixed seed; this is an equivalent statistical model, not the identical implementation. Measured 0.9556 vs paper 0.956, delta -0.04 points -- MATCH within tolerance_abs 1.0. Data and scikit-learn are pre-provisioned; install/data are empty."
+}

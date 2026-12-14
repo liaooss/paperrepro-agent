@@ -36,6 +36,7 @@ FAILURE_KINDS: dict[str, list[str]] = {
     ],
     "DATA_UNAVAILABLE": [
         r"404 Client Error",
+        r"HTTP Error 404",
         r"HTTP Error 403",
         r"Dataset .{0,40}not found",
         r"PermissionError",

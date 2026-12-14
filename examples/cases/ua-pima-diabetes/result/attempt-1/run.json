@@ -1,0 +1,23 @@
+{
+  "recipe": "ua-pima-diabetes",
+  "backend": "local",
+  "status": "ok",
+  "failure": "",
+  "failure_detail": "",
+  "metrics": {
+    "accuracy": 0.8052
+  },
+  "duration_s": 3.9,
+  "disk_gb": 0.31,
+  "artifacts": "E:\\Projects\\new-project\\examples\\cases\\ua-pima-diabetes\\result\\attempt-1\\artifacts",
+  "workdir": "E:\\Projects\\new-project\\.scratch\\bulk-a\\ua-pima-diabetes",
+  "commands": [
+    {
+      "cmd": "\"E:\\Projects\\new-project\\.scratch\\bulk-a\\ua-pima-diabetes\\.paperrepro-venv\\Scripts\\python.exe\" .paperrepro-harness/eval_pima_diabetes.py --data pima.csv --seed 42",
+      "exit_code": 0,
+      "duration_s": 3.89,
+      "timed_out": false,
+      "log_path": "E:\\Projects\\new-project\\examples\\cases\\ua-pima-diabetes\\result\\attempt-1\\artifacts\\99-eval.log"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+[paperrepro] `python -m venv` exited non-zero but the venv interpreter and pip are usable; continuing.
+$ "E:\tool\miniconda\python.exe" -m venv "E:\Projects\new-project\.scratch\stmem\.paperrepro-venv"
+exit=1 duration=17.2s timed_out=False
+
+
+[stderr]
+Error: Command '['E:\\Projects\\new-project\\.scratch\\stmem\\.paperrepro-venv\\Scripts\\python.exe', '-m', 'ensurepip', '--upgrade', '--default-pip']' returned non-zero exit status 1.

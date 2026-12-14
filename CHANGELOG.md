@@ -4,6 +4,44 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.0] - 2026-12-14
+
+Twelve more executed cases and the 20-release benchmark this project set as a
+measurement goal. `BLOCKED` is now exercised by a real run, not only by unit
+tests.
+
+### Added
+
+- Twelve executed tabular/scientific-ML cases, each with a paper-sourced table
+  or prose claim, a committed harness and a real evaluation log: the `ua-*`
+  four (WDBC SVM 0.9825 vs 0.98; Pima DNN 0.8052 vs 0.8021; UCI Wine OvR 0.9815
+  vs 0.9815; Wine Quality MID 0.46758 vs 0.46216 MAE), the `ub-*` four (UCI
+  Concrete RF 0.9031 vs 0.903 and SVR 0.6429 vs 0.643; Energy cooling RF 0.9687
+  vs 0.969 and heating GP 0.9982 vs 0.998), and the `uc-*` four (Adult income GB
+  0.8746 vs 0.8816; Iris MLP 0.9556 vs 0.956; WDBC MLP 0.9649 vs 0.9472; Wine
+  from-scratch GD 0.9259 vs 0.9259). All twelve are `REPRODUCED` with MATCH and
+  carry an independent `CAUTIOUS` reference label.
+- `superconductor-tc`: a real gradient-boosting retrain on UCI Superconductivity
+  (R^2 0.9224 vs 0.92, arXiv:1803.10260 Section 3.2.2/Fig. 9), `REPRODUCED`.
+- `smb-lte-blocked`: the first real `BLOCKED` case. The paper's claimed 45.3% SMB
+  LTE STR cannot be checked because the gold annotations and evaluation code are
+  unpublished; a real fetch returns HTTP 404 and the engine reports
+  `DATA_UNAVAILABLE` -> `BLOCKED`, with no metric invented.
+- The benchmark now scores 20 committed cases with independent human labels:
+  verdict accuracy 1.0 and reference agreement 1.0; the confusion matrix
+  exercises `REPRODUCED`, `INSUFFICIENT_EVIDENCE` and `BLOCKED`.
+
+### Fixed
+
+- `classify_failure()` recognises `HTTP Error 404` as `DATA_UNAVAILABLE`, so an
+  unpublished-data fetch routes to `BLOCKED` instead of a generic command
+  failure.
+
+### Documentation
+
+- README, ROADMAP, TEST_REPORT, PROJECT_PLAN and REPRODUCTION_REPORT now describe
+  the 20-case benchmark, the real `BLOCKED` path and the 0.14.0 state.
+
 ## [0.13.0] - 2026-12-12
 
 Four new real reproduction cases covering the remaining four domains (CV,

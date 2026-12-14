@@ -1,6 +1,6 @@
 # Roadmap
 
-Status as of 2026-12-12 (0.13.0). Phases follow `docs/PROJECT_PLAN.md`.
+Status as of 2026-12-14 (0.14.0). Phases follow `docs/PROJECT_PLAN.md`.
 
 ## 0.12.0 - runnable autonomy and live queue (done)
 
@@ -52,7 +52,7 @@ Status as of 2026-12-12 (0.13.0). Phases follow `docs/PROJECT_PLAN.md`.
 | Case that reproduces (DistilBERT / SST-2) | done |
 | Case that fails honestly (MIMIC-III / ENV_CONFLICT) | done |
 | Automatic plan inference | works on conventional repositories, refuses otherwise |
-| BLOCKED path exercised by a real case | partial: orchestrator routes it; real missing-weights case still to commit |
+| BLOCKED path exercised by a real case | done: `smb-lte-blocked` (unreleased SMB gold annotations -> DATA_UNAVAILABLE) |
 
 ## Phase 2 - autonomous planning and repair (done)
 
@@ -90,7 +90,9 @@ DLinear/ETTh1 (time series), GCN/Cora (graph learning) and Bartel perovskite τ
 ## Phase 6 - release (ongoing)
 
 - Packaging, install guide, contribution guide and issue templates are in place.
-- A six-case benchmark with independent human labels now publishes verdict
+- A 20-case benchmark with independent human labels now publishes verdict
   accuracy, per-class precision/recall and a confusion matrix (see
-  `docs/benchmark/`). The 20-release target is a measurement goal, not a code
-  feature, and is not claimed as complete.
+  `docs/benchmark/`). The 20-release measurement target is complete: 18
+  `REPRODUCED`, one real `BLOCKED` and one `INSUFFICIENT_EVIDENCE`, with 1.0
+  verdict accuracy and 1.0 reference agreement. This reports agreement on a
+  same-analyst sample, not proof of general tool correctness.

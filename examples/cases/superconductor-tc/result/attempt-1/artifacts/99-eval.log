@@ -1,0 +1,7 @@
+$ "E:\Projects\new-project\.scratch\supercon\.paperrepro-venv\Scripts\python.exe" .paperrepro-harness/eval_tc.py --data train.csv --seed 42
+exit=0 duration=2.9s timed_out=False
+
+dataset: train.csv rows=21263 features=81 seed=42
+rmse: 9.4508
+r2: 0.9224
+

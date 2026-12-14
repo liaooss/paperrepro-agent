@@ -1,0 +1,23 @@
+{
+  "recipe": "ub-concrete-svr",
+  "backend": "local",
+  "status": "ok",
+  "failure": "",
+  "failure_detail": "",
+  "metrics": {
+    "r2": 0.6429
+  },
+  "duration_s": 2.8,
+  "disk_gb": 0.31,
+  "artifacts": "E:\\Projects\\new-project\\examples\\cases\\ub-concrete-svr\\result\\attempt-1\\artifacts",
+  "workdir": "E:\\Projects\\new-project\\.scratch\\bulk-b\\ub-concrete-svr",
+  "commands": [
+    {
+      "cmd": "\"E:\\Projects\\new-project\\.scratch\\bulk-b\\ub-concrete-svr\\.paperrepro-venv\\Scripts\\python.exe\" .paperrepro-harness/harness.py --data concrete.csv --splits 30",
+      "exit_code": 0,
+      "duration_s": 2.76,
+      "timed_out": false,
+      "log_path": "E:\\Projects\\new-project\\examples\\cases\\ub-concrete-svr\\result\\attempt-1\\artifacts\\99-eval.log"
+    }
+  ]
+}

@@ -1,0 +1,3 @@
+plan: ua-wine-quality (source: curated)
+  eval      : {python} {harness}/eval_wine_quality.py --data winequality-red.csv --seed 42
+  notes     : The paper evaluates the MID monotonic decision-tree induction algorithm with 10-fold cross-validation on the UCI red wine data. This harness trains an ordinary scikit-learn DecisionTreeRegressor with min_samples_leaf=2 under the same 10-fold CV, a statistical analogue rather than the paper's monotonic-tree implementation. The paper does not state a CV shuffle seed; this run fixes seed 42. Tolerance 1.0 comparison point (0.01 MAE) allows for the implementation difference. Data and scikit-learn are pre-provisioned; install/data are empty.

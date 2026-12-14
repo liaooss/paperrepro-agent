@@ -1,0 +1,23 @@
+{
+  "recipe": "uc-wine-gd",
+  "backend": "local",
+  "status": "ok",
+  "failure": "",
+  "failure_detail": "",
+  "metrics": {
+    "accuracy": 0.9259
+  },
+  "duration_s": 1.9,
+  "disk_gb": 0.31,
+  "artifacts": "E:\\Projects\\new-project\\examples\\cases\\uc-wine-gd\\result\\attempt-1\\artifacts",
+  "workdir": "E:\\Projects\\new-project\\.scratch\\bulk-c\\uc-wine-gd",
+  "commands": [
+    {
+      "cmd": "\"E:\\Projects\\new-project\\.scratch\\bulk-c\\uc-wine-gd\\.paperrepro-venv\\Scripts\\python.exe\" .paperrepro-harness/eval_wine_gd.py --data wine.csv --seed 15",
+      "exit_code": 0,
+      "duration_s": 1.91,
+      "timed_out": false,
+      "log_path": "E:\\Projects\\new-project\\examples\\cases\\uc-wine-gd\\result\\attempt-1\\artifacts\\99-eval.log"
+    }
+  ]
+}

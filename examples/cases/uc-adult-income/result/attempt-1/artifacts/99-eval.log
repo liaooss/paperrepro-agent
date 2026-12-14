@@ -1,0 +1,6 @@
+$ "E:\Projects\new-project\.scratch\bulk-c\uc-adult-income\.paperrepro-venv\Scripts\python.exe" .paperrepro-harness/eval_adult.py --data adult.csv --seed 42
+exit=0 duration=2.5s timed_out=False
+
+dataset: adult.csv rows=48842 features=14 train=39073 val=9769 seed=42
+accuracy: 0.8746
+

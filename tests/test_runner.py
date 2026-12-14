@@ -29,6 +29,14 @@ class TestClassification(unittest.TestCase):
             self.assertEqual(kind, expected, text)
             self.assertTrue(line)
 
+    def test_stdlib_404_is_data_unavailable(self):
+        # urllib (standard library) reports a missing released asset as
+        # "HTTP Error 404: Not Found", while requests says "404 Client Error".
+        # Both mean the paper's data/checkpoint cannot be obtained.
+        kind, line = classify_failure("urllib.error.HTTPError: HTTP Error 404: Not Found")
+        self.assertEqual(kind, "DATA_UNAVAILABLE")
+        self.assertTrue(line)
+
     def test_unknown_kind(self):
         kind, line = classify_failure("Segmentation fault (core dumped)")
         self.assertEqual(kind, "COMMAND_FAILED")

@@ -1,0 +1,7 @@
+$ "E:\Projects\new-project\.scratch\bulk-b\ub-concrete-svr\.paperrepro-venv\Scripts\python.exe" .paperrepro-harness/harness.py --data concrete.csv --splits 30
+exit=0 duration=2.8s timed_out=False
+
+dataset: concrete.csv rows=1030 features=8 splits=30 seed_start=42
+rmse: 9.9666
+r2: 0.6429
+

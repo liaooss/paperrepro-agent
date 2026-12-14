@@ -1,0 +1,1 @@
+{"cmd": "\"E:\\Projects\\new-project\\.scratch\\bulk-c\\uc-iris-mlp\\.paperrepro-venv\\Scripts\\python.exe\" .paperrepro-harness/eval_iris_mlp.py --data iris.csv --seed 42", "exit_code": 0, "duration_s": 1.6, "timed_out": false, "log_path": "E:\\Projects\\new-project\\examples\\cases\\uc-iris-mlp\\result\\attempt-1\\artifacts\\99-eval.log"}

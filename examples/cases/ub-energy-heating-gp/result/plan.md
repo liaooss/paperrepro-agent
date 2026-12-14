@@ -1,0 +1,3 @@
+plan: ub-energy-heating-gp (source: curated)
+  eval      : {python} {harness}/harness.py --data energy.csv --target Y1 --splits 5
+  notes     : L3: retrains the paper's Gaussian-process reference (RBF + white noise, marginal-likelihood hyperparameters, normalize_y=True, standardised features) on the official UCI ENB2012 CSV. The paper averages 30 splits; this case averages the first five documented seeds (42-46) to keep each run under two minutes, a documented protocol deviation. RMSE is printed as a secondary line; r2 is the declared claim. Data and scikit-learn are pre-provisioned; install/data are empty.
