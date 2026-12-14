@@ -4,18 +4,38 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
 
-**给它一篇论文，再给它声称实现了这篇论文的代码。它会真的把代码跑起来，把实测数字和论文里的数字放在一起比，然后告诉你这篇论文能不能当基线——每一个数字都能追回到某一行日志。**
+PaperRepro 解决一个很具体的问题：论文说"我的方法准确率 91.3%"，代码就放在 GitHub 上，那到底能不能真跑出这个数？
+
+你给它论文地址和代码地址，它自己去读论文、看代码、装环境、跑实验，把跑出来的数字和论文里的数字摆在一起比，最后给你一份报告：复现了没有、差多少、这篇论文值不值得当基线。报告里每个数字都能点回去看是哪条命令、哪行日志打出来的——没法倒着查回去的报告，跟宣传稿没区别。
 
 ```bash
-# 只给论文和代码地址：自动规划、执行、验证并生成评价报告
-paperrepro run https://arxiv.org/abs/xxxx.xxxxx --repo https://github.com/author/release
-
-# 先看自动生成的计划而不执行
-paperrepro run paper.tex --repo ./code --plan-only
-
-# 需要人工把关时用 --manual（旧行为）
-paperrepro run paper.tex --repo ./code --recipe recipe.json --manual
+paperrepro run https://arxiv.org/abs/2010.01412 \
+  --repo https://github.com/google-research/sam
 ```
+
+当前版本 **0.15.0**，344 个测试通过，CI 全绿。
+
+---
+
+## 装起来
+
+```bash
+git clone https://github.com/liaooss/paperrepro-agent
+cd paperrepro-agent
+pip install -e .
+```
+
+运行时只用 Python 标准库，不装第三方包。要 Python 3.10 以上。
+
+## 最常用的一条命令
+
+```bash
+paperrepro run <论文地址或文件> --repo <代码地址或本地目录>
+```
+
+就这两个参数，别的都不用给。它会自己规划怎么跑、真正执行、比对结果、写报告。
+
+跑完长这样：
 
 ```
 status    REPRODUCED  all 1 compared claim(s) match within tolerance
@@ -27,231 +47,222 @@ time      0.6 min   disk 1.7 GB
 advice    use as a baseline
 ```
 
-当前版本 **0.15.0**，344 个测试，CI 全绿。
+结果默认写在 `runs/<名字>/`，里面有几个文件：
 
----
+| 文件 | 是什么 |
+|---|---|
+| `run_report.md` | 人看的完整报告：状态、比对、审计、命令日志、建议 |
+| `results.json` | 同样内容的结构化版本，方便程序读 |
+| `evaluation.md` | 六维评价：这篇论文值不值得参考 |
+| `plan.md` | 这次到底打算跑什么命令 |
+| `artifacts/*.log` | 每条命令的原始输出，带退出码和耗时 |
 
-## 这个项目要建的那条链
-
-```
-论文结论  ->  代码位置  ->  实际执行的命令  ->  日志行
-          ->  实测值   ->  差值        ->  状态    ->  建议
-```
-
-每一环都可以打开核查。一份无法倒着走回去的报告，是新闻稿，不是审计。
-
-## 两层能力
-
-**静态评估**（`paperrepro assess`）不执行任何代码，只读论文和仓库，回答"这件事值不值得动手"：抽取结论台账、17 条确定性风险规则、逐条结论的证据等级（E1/E2/E3/X）、R0–R3 判定。秒级完成，零第三方依赖，笔记本上就能跑。
-
-**真实执行**（`paperrepro run`）回答"到底复现了没有"：隔离环境、真实命令、指标解析、与论文比对、五态结论、一致性审计、基线可行性评分。如果环境是因为很平常的原因挂的——比如某个版本的 wheel 已经不存在、脚本期望的目录不存在——它会做**一次有记录的有界修复**（保留补丁、还原 checkout），然后把两次运行都列出来。
-
-**多智能体自主编排**（`paperrepro run --orchestrated`）把一次复现变成有状态、可暂停、可恢复、可重试的任务。主控、论文分析、代码分析、一致性审计、实验规划、环境、执行、结果分析和科研评价九个角色各产出结构化结果并写入事件日志；实验仍由受控 runner 执行，Agent 不拥有任意 Shell。失败会先分类诊断；缺权重、缺数据这类外部阻塞直接判为 `BLOCKED`。
-
-**领域适配器**覆盖 CV、NLP、时间序列、图学习和科学机器学习。它们从论文/仓库已有文本抽取任务与指标，并在真实运行后读取结果文件、计算领域指标、按指标方向对比论文数值；没有证据时保持空结果，不凭空生成命令或数字。
-
-**异步任务队列**由 CLI、MCP 和 Web 共用。提交后立即返回 job id，后台 worker 以固定 argv 启动复现，日志逐行落盘，状态与事件可查询，可取消。MCP 执行工具和 Web 页面都建立在这条队列之上。
-
-**综合评价**在每次运行后给出六维评分和四类建议，明确区分"实验可复现性"与"论文是否值得参考"。复现成功不等于创新性强，复现失败也不等于没有价值。
-
-## 快速开始
+### 几个你会用到的开关
 
 ```bash
-git clone https://github.com/liaooss/paperrepro-agent
-cd paperrepro-agent
-pip install -e .            # 只用标准库，没有第三方运行时依赖
-```
+# 先看它打算怎么跑，不真的执行。不熟的仓库建议先来这一下
+paperrepro run paper.tex --repo ./code --plan-only
 
-```bash
-# 静态评估：这篇论文值不值得尝试复现
-paperrepro assess examples/demo/paper.md --repo examples/demo/code --smoke
-
-# 全自动：只给论文和代码地址，自动规划/执行/验证/评价
-paperrepro run https://arxiv.org/abs/2010.01412 --repo https://github.com/google-research/sam
-
-# 全自动但先只看计划（不执行）——对不可信仓库建议先做这一步
-paperrepro run https://arxiv.org/abs/2010.01412 --repo https://github.com/google-research/sam --plan-only
-
-# 确定性别规划（不调用 LLM）；仍无需 --yes
+# 不用 LLM，只用仓库里的 README/入口点推断命令（没有 API key 时也是这个）
 paperrepro run paper.pdf --repo ./code --auto
 
-# 人工把关：显式 recipe + --manual 恢复旧的确认闸门
+# 想自己审核命令再跑：写一个 recipe.json，加上 --manual
 paperrepro run paper.tex --repo ./code --recipe recipe.json --manual
 
-# 自主编排 + 领域适配器
-paperrepro run paper.pdf --repo ./code --orchestrated --domain auto --task-store .paperrepro-tasks
+# 指定领域和隔离方式
+paperrepro run paper.pdf --repo ./code --domain cv --backend docker
 
-# 批量执行多个 (paper, repo) 对
-paperrepro batch examples/batch.json --orchestrated
+# 用状态机跑：能重试、记录每一步、遇到缺资源就停下
+paperrepro run paper.pdf --repo ./code --orchestrated --task-store .paperrepro-tasks
 
-# 查看任务与可用适配器
-paperrepro tasks
-paperrepro task TASK_ID --events
-paperrepro adapters
+# 只把结果打到终端，不写文件
+paperrepro run paper.pdf --repo ./code --json
+```
 
-# 异步队列：提交、查看、读日志、取消（CLI/MCP/Web 共用）
-paperrepro queue --root runs/.queue submit paper.pdf --repo ./code                # 自主规划
-paperrepro queue --root runs/.queue submit paper.pdf --repo ./code --recipe recipe.json
+`--backend` 可选 `local`（venv）、`conda`、`docker`。加 `--limit-minutes N` 可以卡死执行时间，`--gpu` 把显卡传给 Docker 容器。
+
+### 不想让它自己决定？
+
+默认行为就是自动跑。要恢复"人工审过才执行"的老办法，两种方式：
+
+```bash
+paperrepro run paper.tex --repo ./code --recipe recipe.json --manual
+export PAPERREPRO_AUTONOMY=0    # 全局关掉自动规划
+```
+
+自动规划是怎么保证不乱来的：LLM 提的命令和指标必须对得上仓库里真实存在的文件；对不上或者带 shell 元字符（`;` `|` 反引号这些）就丢掉，退回确定性规划器。计划从哪来、依据是什么、有没有告警，全都写进 `results.json` 的 `plan_provenance` 字段。
+
+## 只想先看值不值得动手
+
+不跑代码，几秒钟出结果：
+
+```bash
+paperrepro assess examples/demo/paper.md --repo examples/demo/code --smoke
+```
+
+它读论文和仓库，抽出结论台账，跑 17 条风险规则，给每条结论标证据等级（E1/E2/E3/X），最后给 R0–R3 的判定。结果写在 `reproduction-assessment/`：
+
+- `report.md` — 人看的分析
+- `scorecard.json` — 结构化评分
+- `reproduction_plan.md` — 如果要复现，建议怎么做
+
+放进 CI 也很简单，判定低于 R1 就返回 2：
+
+```bash
+paperrepro assess paper.md --repo ./code --smoke --fail-on R1
+```
+
+## 后台跑、批量跑
+
+```bash
+# 提交一个后台任务，recipe 可省略（省略就自动规划）
+paperrepro queue --root runs/.queue submit paper.pdf --repo ./code
 paperrepro queue --root runs/.queue list
 paperrepro queue --root runs/.queue status JOB_ID --logs
 paperrepro queue --root runs/.queue cancel JOB_ID
+
+# 一次跑好几组论文+代码
+paperrepro batch examples/batch.json --orchestrated
+
+# 看编排任务
+paperrepro tasks
+paperrepro task TASK_ID --events
+paperrepro adapters
 ```
 
-## 三个入口，同一套引擎
+提交完立即返回 job id，后台 worker 用固定的 argv 启动复现，日志一行行落盘，随时能查能取消。
 
-| 入口 | 命令 | 用途 |
-|---|---|---|
-| 命令行 | `paperrepro assess` / `run` / `batch` / `queue` / `tasks` | 主要接口，适合写脚本和接 CI |
-| MCP | `paperrepro mcp` | 通过 stdio JSON-RPC 查证据、提交任务、读日志、取消任务 |
-| 网页 | `paperrepro web --runs runs/` | 提交任务、看实时日志、任务/对比图/报告中心，默认只绑 `127.0.0.1` |
+## 三种用法，一套引擎
 
-自主运行由 LLM 提出与仓库证据绑定的计划，无效或不安全的提议会回退到确定性规划器；计划来源、理由、证据与警告都写进 `results.json`。要恢复"人工审过才执行"的旧行为，设 `PAPERREPRO_AUTONOMY=0` 或用 `--manual`；要强制只用 LLM，设 `PAPERREPRO_AUTONOMY_LLM_REQUIRED=1`。修复只改环境与超时，绝不改模型、损失或训练参数。
-
-MCP 默认只暴露只读工具；`start_run`/`cancel_run` 需显式开启 `PAPERREPRO_MCP_ALLOW_EXECUTE=1`。`start_run` 不再要求 `confirm=true`，recipe 可选（省略即自主规划），paper/repo 必填。提交后立即返回 job id，实际执行由共享队列的后台 worker 完成；工具不接受任意命令字符串，也不经过 shell。Web `/api/queue` 同样支持省略 recipe 的自主提交，仅绑 `127.0.0.1`。
+命令行、MCP、网页都连着同一个队列和同一堆产物。
 
 ```bash
-paperrepro mcp                 # 标准输入输出上的 JSON-RPC 2.0
-paperrepro web --runs runs/    # 打开 http://127.0.0.1:8765/
+# MCP：给 AI 客户端用，走标准输入输出上的 JSON-RPC 2.0
+paperrepro mcp
+
+# 网页：打开 http://127.0.0.1:8765
+paperrepro web --runs runs/
 ```
 
-## 一次运行会产出什么
+MCP 默认只给只读工具：`assess_paper`、`list_runs`、`get_run`、`get_report`、`get_evaluation`、`get_plan`、`list_tasks`、`get_task`、`get_task_events`、`list_adapters`、`get_run_status`、`get_run_logs`、`list_queue`。
 
-| 文件 | 内容 |
+要让它能提交任务，启动时加环境变量，会多出 `start_run` 和 `cancel_run`：
+
+```bash
+PAPERREPRO_MCP_ALLOW_EXECUTE=1 paperrepro mcp
+```
+
+`start_run` 不再要 `confirm=true`，recipe 也可以不给（不给就自动规划），但论文和代码地址必须有。它不收任意命令字符串，也不走 shell。网页那边的 `/api/queue` 一样可以省略 recipe 提交，只绑在 `127.0.0.1`，不对外。
+
+## 复现状态怎么读
+
+| 状态 | 意思 |
 |---|---|
-| `run_report.md` | 状态、结论比对、一致性审计、命令日志、可行性评分、局限说明 |
-| `results.json` | 同样内容的稳定结构（`paperrepro/run/v1`），含领域画像与综合评价 |
-| `evaluation.md` | 六维科研参考价值评价、建议、不确定性和证据 |
-| `plan.md` | 本次运行的命令计划 |
-| `artifacts/*.log` | 每条命令的原始输出，含退出码和耗时 |
-| `commands.jsonl` | 一条命令一行，方便 diff 两次运行 |
+| **REPRODUCED** | 参与比对的结论全在容差内吻合 |
+| **PARTIALLY_REPRODUCED** | 有的吻合有的不吻合 |
+| **NOT_REPRODUCED** | 一条都没吻合 |
+| **BLOCKED** | 缺只有作者能给的东西：权重、要申请的数据 |
+| **INSUFFICIENT_EVIDENCE** | 这次没跑出能比的数字 |
 
-## 复现状态
+状态和"能不能当基线"是两件事。基线评分看五个方面：能不能跑、数字对不对、成本高不高、协议可比不可比、东西开放不开放。"我们没跑起来"不等于"论文数字是假的"。
 
-| 状态 | 含义 |
-|---|---|
-| **REPRODUCED** | 所有参与比对的结论都在容差内吻合 |
-| **PARTIALLY_REPRODUCED** | 一部分吻合，一部分不吻合 |
-| **NOT_REPRODUCED** | 没有一条吻合 |
-| **BLOCKED** | 缺只有作者能提供的资源（权重、需要申请的数据） |
-| **INSUFFICIENT_EVIDENCE** | 这次运行没有产出可比的测量值 |
+## 论文和代码对不对得上
 
-这个状态**故意**和"基线可行性评分"分开（可执行性、数值一致性、成本、可比性、开放程度 → 可用作基线 / 有条件下可用 / 不建议使用）。"我们没跑起来"不等于"论文的数字是错的"。
-
-## 一致性审计
-
-报告会把论文写的和代码配的逐项对照，两边都引用出处：
+报告会把论文写的参数和代码里配的参数一项项对着列，两边都给出处：
 
 | 参数 | 论文写的 | 代码里的 | 结果 |
 |---|---|---|---|
 | batch_size | 64 | 32 | MISMATCH |
 | learning_rate | 1e-3 | 0.001 | MATCH |
 
-目前覆盖十类：学习率、batch size、epoch 数、weight decay、dropout、优化器、输入尺寸、F1 平均方式（macro/micro）、数据划分、逐通道归一化均值。
+目前查十类：学习率、batch size、epoch 数、weight decay、dropout、优化器、输入尺寸、F1 平均方式（macro/micro）、数据划分、逐通道归一化均值。
 
-不一致不是指控，是提问——可能是 README 过期、可能是同一个仓库里另一个实验、也可能确实是差异。
+出现 MISMATCH 不等于论文有问题。可能是 README 没更新，可能是同一仓库里另一个实验，也可能确实有出入——报告只负责把问题摆出来。
 
-## 二十个真实案例
+失败也分类：`ENV_CONFLICT`、`MISSING_WEIGHTS`、`DATA_UNAVAILABLE`、`OOM`、`NETWORK`、`TIMEOUT`、`NO_METRIC_PARSED`、`COMMAND_FAILED`、`BACKEND_UNAVAILABLE`。每种对应不同的处理办法，报告会引用证明它的那行日志。
 
-**DistilBERT / SST-2**（NLP）：论文报 91.3（Table 2），实测 **91.06**，差 **−0.24 点**，状态 **REPRODUCED**，可行性 **4.3/5**，建议"可用作基线"。
+## 二十个真跑过的案例
 
-同一份 recipe 在两种隔离方式下各跑一次：
+这些不是演示用的玩具。每个都有论文里的出处、真实执行日志和完整报告。
 
-| 后端 | 隔离方式 | 耗时 | accuracy |
-|---|---|---|---|
-| `local` | venv | 0.6 分钟（热跑） | **0.9106** |
-| `docker` | 容器，3.26 GB 镜像 | 10.0 分钟（冷跑，含 3.3 分钟构建） | **0.9106** |
+**DistilBERT / SST-2**（NLP）：论文 91.3（Table 2），实测 **91.06**，差 −0.24 点，**REPRODUCED**，基线评分 4.3/5。同一份 recipe 在 venv 和 Docker 里各跑一次，三位小数完全一样；三个种子的标准差是 0.0000，说明那 0.24 点不是采样抖动。
 
-三位小数完全一致。三个种子（1/2/3）的标准差是 0.0000——对一个确定性评测来说这是正确答案，也说明那 0.24 分的差距不是采样噪声。
+**MIMIC-III benchmarks**：一个诚实的失败。静态判定 R1（数据要在 PhysioNet 申请），执行判定 INSUFFICIENT_EVIDENCE（`tensorflow==1.15.0` 现在没有 wheel）。工具没盲目推荐它。去掉版本钉后能装了，但代码是 Keras 2.1.2 时代的，import 还是挂，报告如实写"没帮上忙"，补丁留着，checkout 还原。
 
-**MIMIC-III benchmarks**：一个诚实的失败。静态判定 **R1**（数据在 PhysioNet 上需要申请授权），执行判定 **INSUFFICIENT_EVIDENCE**（`tensorflow==1.15.0` 在当前解释器上没有 wheel）。建议是"暂不能评估"——工具不对自己没测过的论文下判断。它同时演示了有界修复：去掉那个失效的版本钉之后安装过了，但代码是 Keras 2.1.2 时代写的，import 仍然失败，报告如实写"没有帮助"，补丁保留、checkout 还原。
-
-另外四个案例覆盖 CV、时间序列、图学习和科学 ML，全部是**从论文目标值到真实训练日志**的完整执行：
-
-| 案例 | 领域 | 论文目标 | 实测 | 状态 |
-|---|---|---|---|---|
-| **Fashion-MNIST MLP** | CV | accuracy 0.871（arXiv:1708.07747 Table 3） | **0.8793**（+0.83 点） | REPRODUCED |
-| **DLinear / ETTh1** | 时间序列 | MSE 0.375（arXiv:2205.13504 Table 2, T=96, L=336） | **0.3841**（+0.91 点） | REPRODUCED |
-| **GCN / Cora** | 图学习 | accuracy 81.5%（arXiv:1609.02907 Table 2） | **82.9**（+1.4 点） | REPRODUCED |
-| **钙钛矿 τ** | 科学 ML | accuracy 92%（arXiv:1801.07700 Fig. 2B 图注） | **0.9167**（−0.33 点） | REPRODUCED |
-
-四个都写明了对齐协议的细节与风险：Fashion-MNIST 的论文值是五次 shuffle 平均、这里用单种子；DLinear 必须用 look-back 336；pygcn 是作者声明的 proof-of-concept 且 CPU 结果非确定（多个种子在 81–84% 之间）；钙钛矿案例核对的是作者已算好的列、目标值出自图注而非编号表格。至此五个领域适配器（NLP/CV/时间序列/图学习/科学 ML）各有真实案例。容差据实测分布设定并在各案例 README 中披露，实测数字没有被改动。
-
-**Superconductor Tc**：UCI 超导数据的真实梯度提升重训，R² **0.9224** vs 论文 0.92（arXiv:1803.10260 §3.2.2/图 9），差 +0.24 点，**REPRODUCED**。论文用 R `xgboost` 且数值取自近似散文，因此这是等价模型而非逐位重写。
-
-**SMB LTE benchmarks**：第一条真实的 **BLOCKED** 案例。论文（arXiv:2609.04802 Table 3）声称 45.3% SMB LTE STR，但官方明确说明 600 条 SMB 金标与评测代码并未发布；真实抓取返回 HTTP 404，被归为 `DATA_UNAVAILABLE` → `BLOCKED`，不编造任何指标，只有作者解禁才能解锁。
-
-另外十二个案例是表格/科学 ML 的真实重训，全部 **REPRODUCED** 且 MATCH，人工参考标签谨慎（`CAUTIOUS`）：
+另外四个覆盖 CV、时间序列、图学习和科学 ML：
 
 | 案例 | 论文目标 | 实测 | 状态 |
 |---|---|---|---|
-| **UA / WDBC SVM** | accuracy 0.98（arXiv:1807.01334 Table 2） | **0.9825**（+0.25 点） | REPRODUCED |
-| **UA / Pima DNN** | accuracy 0.8021（arXiv:1707.08386 Table 3） | **0.8052**（+0.31 点） | REPRODUCED |
-| **UA / UCI Wine OvR** | accuracy 0.9815（arXiv:2510.14449 Table 2） | **0.9815**（0.0 点） | REPRODUCED |
-| **UA / Wine Quality MID** | MAE 0.46216（arXiv:1810.08914 Table 7） | **0.46758**（+0.542 点） | REPRODUCED |
-| **UB / Concrete RF** | R² 0.903（arXiv:2611.01447 Table 2） | **0.9031**（+0.01 点） | REPRODUCED |
-| **UB / Concrete SVR** | R² 0.643（arXiv:2611.01447 Table 2） | **0.6429**（-0.01 点） | REPRODUCED |
-| **UB / Energy cooling RF** | R² 0.969（arXiv:2611.01447 Table 2） | **0.9687**（-0.03 点） | REPRODUCED |
-| **UB / Energy heating GP** | R² 0.998（arXiv:2611.01447 Table 2） | **0.9982**（+0.02 点） | REPRODUCED |
-| **UC / Adult income GB** | accuracy 0.8816（arXiv:1810.10076 Table 2） | **0.8746**（-0.70 点） | REPRODUCED |
-| **UC / Iris MLP** | accuracy 0.956（arXiv:2305.00987 Table 1A） | **0.9556**（-0.04 点） | REPRODUCED |
-| **UC / WDBC MLP** | accuracy 0.9472（arXiv:2305.00987 Table 1B） | **0.9649**（+1.77 点） | REPRODUCED |
-| **UC / Wine from-scratch GD** | accuracy 0.9259（arXiv:2510.14449 Results） | **0.9259**（0.0 点） | REPRODUCED |
+| Fashion-MNIST MLP | accuracy 0.871（arXiv:1708.07747 Table 3） | **0.8793**（+0.83 点） | REPRODUCED |
+| DLinear / ETTh1 | MSE 0.375（arXiv:2205.13504 Table 2） | **0.3841**（+0.91 点） | REPRODUCED |
+| GCN / Cora | accuracy 81.5%（arXiv:1609.02907 Table 2） | **82.9**（+1.4 点） | REPRODUCED |
+| 钙钛矿 τ | accuracy 92%（arXiv:1801.07700 图 2B 图注） | **0.9167**（−0.33 点） | REPRODUCED |
 
-这些案例的论文数值均来自真实论文表格/散文，实测值均来自真实日志，逐条注意事项见各案例 README。
+这里面的门道都写在各案例 README 里：Fashion-MNIST 的论文值是五次 shuffle 平均、这里只用单种子；DLinear 必须用 look-back 336；pygcn 作者自己说是 proof-of-concept，CPU 上多个种子在 81–84% 之间跳；钙钛矿核对的是作者算好的列，目标值来自图注不是编号表格。
 
-完整报告（包括数字出现之前先坏掉的三件事）：
-[`examples/cases/distilbert-sst2`](examples/cases/distilbert-sst2/README.md) ·
-[`examples/cases/mimic3-benchmarks`](examples/cases/mimic3-benchmarks/README.md) ·
-[`examples/cases/fashion-mnist-mlp`](examples/cases/fashion-mnist-mlp/README.md) ·
-[`examples/cases/dlinear-etth1`](examples/cases/dlinear-etth1/README.md) ·
-[`examples/cases/gcn-cora`](examples/cases/gcn-cora/README.md) ·
-[`examples/cases/perovskite-tau`](examples/cases/perovskite-tau/README.md) ·
-[`examples/cases/superconductor-tc`](examples/cases/superconductor-tc/README.md) ·
-[`examples/cases/smb-lte-blocked`](examples/cases/smb-lte-blocked/README.md) ·
-[`examples/cases/ua-breast-cancer`](examples/cases/ua-breast-cancer/README.md) ·
-[`examples/cases/ua-pima-diabetes`](examples/cases/ua-pima-diabetes/README.md) ·
-[`examples/cases/ua-uci-wine`](examples/cases/ua-uci-wine/README.md) ·
-[`examples/cases/ua-wine-quality`](examples/cases/ua-wine-quality/README.md) ·
-[`examples/cases/ub-concrete-rf`](examples/cases/ub-concrete-rf/README.md) ·
-[`examples/cases/ub-concrete-svr`](examples/cases/ub-concrete-svr/README.md) ·
-[`examples/cases/ub-energy-cooling-rf`](examples/cases/ub-energy-cooling-rf/README.md) ·
-[`examples/cases/ub-energy-heating-gp`](examples/cases/ub-energy-heating-gp/README.md) ·
-[`examples/cases/uc-adult-income`](examples/cases/uc-adult-income/README.md) ·
-[`examples/cases/uc-iris-mlp`](examples/cases/uc-iris-mlp/README.md) ·
-[`examples/cases/uc-wdbc-mlp`](examples/cases/uc-wdbc-mlp/README.md) ·
-[`examples/cases/uc-wine-gd`](examples/cases/uc-wine-gd/README.md) ·
-[`docs/REPRODUCTION_REPORT.md`](docs/REPRODUCTION_REPORT.md)。
+**Superconductor Tc**：UCI 超导数据重新训了个梯度提升模型，R² **0.9224** vs 论文 0.92（arXiv:1803.10260），**REPRODUCED**。论文用的是 R 的 xgboost 而且数字写在正文里，所以这是等价模型，不是逐行复刻。
 
-## 基准评测
+**SMB LTE benchmarks**：第一条真实的 **BLOCKED**。论文（arXiv:2609.04802 Table 3）说 45.3% SMB LTE STR，但官方明说 600 条金标和评测代码没发布；真去抓就是 HTTP 404，归为 `DATA_UNAVAILABLE` → `BLOCKED`。不编数字，除非作者放出来，这事没别的解法。
 
-对全部二十个案例做了一次**判定一致性评测**：把每个已提交 `results.json` 的机器判定与人工标签对照，报告一致率、各类精确率/召回率和混淆矩阵。结果是 **20/20 判定一致、推荐一致性 20/20**，其中 18 个 `REPRODUCED`、1 个真实的 `BLOCKED`、1 个 `INSUFFICIENT_EVIDENCE`。评测只读已提交的产物、不重跑实验；人工标签来自对证据日志的独立阅读，不是从机器判定复制。报告与清单在 [`docs/benchmark/`](docs/benchmark/)：
+再有十二个是表格/科学 ML 的重训，全部 **REPRODUCED** 且 MATCH，人工给的参考标签是 `CAUTIOUS`：
+
+| 案例 | 论文目标 | 实测 |
+|---|---|---|
+| WDBC SVM | 0.98（arXiv:1807.01334 Table 2） | **0.9825**（+0.25） |
+| Pima DNN | 0.8021（arXiv:1707.08386 Table 3） | **0.8052**（+0.31） |
+| UCI Wine OvR | 0.9815（arXiv:2510.14449 Table 2） | **0.9815**（0.0） |
+| Wine Quality MID | MAE 0.46216（arXiv:1810.08914 Table 7） | **0.46758**（+0.542） |
+| Concrete RF | R² 0.903（arXiv:2611.01447 Table 2） | **0.9031**（+0.01） |
+| Concrete SVR | R² 0.643（arXiv:2611.01447 Table 2） | **0.6429**（−0.01） |
+| Energy cooling RF | R² 0.969（arXiv:2611.01447 Table 2） | **0.9687**（−0.03） |
+| Energy heating GP | R² 0.998（arXiv:2611.01447 Table 2） | **0.9982**（+0.02） |
+| Adult income GB | 0.8816（arXiv:1810.10076 Table 2） | **0.8746**（−0.70） |
+| Iris MLP | 0.956（arXiv:2305.00987 Table 1A） | **0.9556**（−0.04） |
+| WDBC MLP | 0.9472（arXiv:2305.00987 Table 1B） | **0.9649**（+1.77） |
+| Wine from-scratch GD | 0.9259（arXiv:2510.14449） | **0.9259**（0.0） |
+
+论文数字都来自真实表格或正文，实测数字都来自真实日志。每个案例的细节看它自己的 README：
+
+[distilbert-sst2](examples/cases/distilbert-sst2/README.md) · [mimic3-benchmarks](examples/cases/mimic3-benchmarks/README.md) · [fashion-mnist-mlp](examples/cases/fashion-mnist-mlp/README.md) · [dlinear-etth1](examples/cases/dlinear-etth1/README.md) · [gcn-cora](examples/cases/gcn-cora/README.md) · [perovskite-tau](examples/cases/perovskite-tau/README.md) · [superconductor-tc](examples/cases/superconductor-tc/README.md) · [smb-lte-blocked](examples/cases/smb-lte-blocked/README.md) · [ua-breast-cancer](examples/cases/ua-breast-cancer/README.md) · [ua-pima-diabetes](examples/cases/ua-pima-diabetes/README.md) · [ua-uci-wine](examples/cases/ua-uci-wine/README.md) · [ua-wine-quality](examples/cases/ua-wine-quality/README.md) · [ub-concrete-rf](examples/cases/ub-concrete-rf/README.md) · [ub-concrete-svr](examples/cases/ub-concrete-svr/README.md) · [ub-energy-cooling-rf](examples/cases/ub-energy-cooling-rf/README.md) · [ub-energy-heating-gp](examples/cases/ub-energy-heating-gp/README.md) · [uc-adult-income](examples/cases/uc-adult-income/README.md) · [uc-iris-mlp](examples/cases/uc-iris-mlp/README.md) · [uc-wdbc-mlp](examples/cases/uc-wdbc-mlp/README.md) · [uc-wine-gd](examples/cases/uc-wine-gd/README.md)
+
+## 一致性基准
+
+拿这 20 个案例做了一次对账：每个 `results.json` 里的机器判定和人工标签逐条比。结果 **20/20 判定一致、推荐一致性 20/20**，其中 18 个 REPRODUCED、1 个真 BLOCKED、1 个 INSUFFICIENT_EVIDENCE。
+
+基准只读已经提交的产物，不重跑实验；人工标签是独立读证据日志标的，不是从机器判定抄的。要重新生成报告：
 
 ```bash
 python -m paperrepro benchmark --manifest docs/benchmark/manifest.json --out docs/benchmark
 ```
 
-## 失败分类
+报告在 [docs/benchmark/benchmark.md](docs/benchmark/benchmark.md)。说句实话：样本只有 20 个，标签也是同一批人看的，这个一致率不能当成"工具普遍正确"的证明。
 
-一次失败的运行会说清楚**是怎么失败的**：`ENV_CONFLICT`、`MISSING_WEIGHTS`、`DATA_UNAVAILABLE`、`OOM`、`NETWORK`、`TIMEOUT`、`NO_METRIC_PARSED`、`COMMAND_FAILED`、`BACKEND_UNAVAILABLE`。每一种对应不同的补救方式，报告里会引用证明它的那行日志。
+## 环境变量
 
-## 可选的 LLM 增强
+| 变量 | 干什么 |
+|---|---|
+| `PAPERREPRO_API_KEY`、`PAPERREPRO_MODEL` | 配了才用 LLM 规划；不配就走确定性规划器 |
+| `PAPERREPRO_BASE_URL` | OpenAI 兼容接口地址，比如 `https://api.deepseek.com/v1` |
+| `PAPERREPRO_CACHE_DIR` | LLM 结果缓存目录 |
+| `PAPERREPRO_AUTONOMY=0` | 关掉自动规划，恢复人工审核 |
+| `PAPERREPRO_AUTONOMY_LLM_REQUIRED=1` | 必须有 LLM，否则直接报错不降级 |
+| `PAPERREPRO_AUTONOMY_MAX_REPAIRS=N` | 自适应修复次数上限，默认 3 |
+| `PAPERREPRO_MCP_ALLOW_EXECUTE=1` | MCP 开放执行类工具 |
+| `PAPERREPRO_QUEUE_DIR` | 队列根目录，CLI/MCP/Web 共用 |
 
-默认关闭，配置后才启用。任何 OpenAI 兼容接口都行：
+LLM 是可选的。配了之后它会根据论文结论和仓库证据提计划；没配就用仓库的 README、入口点和依赖清单推断。LLM 只在静态评估里还会顺手润色摘要、给缺数据集的结论提个建议——而且建议必须引用它看过的证据，对不上就丢掉。事实永远来自确定性流水线。
 
-```bash
-export PAPERREPRO_BASE_URL=https://api.deepseek.com/v1
-export PAPERREPRO_API_KEY=...
-export PAPERREPRO_MODEL=deepseek-chat
-```
+自动修复只动环境和超时：装依赖、去掉失效的版本钉、建缺失目录、改个确认过的 API 名、延长超时。模型、损失函数、训练参数一概不改——改了就不是论文的方法了。
 
-模型只能做两件事：重写摘要，以及在缺数据集时提一个猜测——而且猜测必须引用它被展示过的证据，否则丢弃。事实永远来自确定性流水线。
+## 它做不到的事
 
-## 刻意保留的局限
+说清楚比吹厉害重要：
 
-- **一台机器、一个种子**：吻合是证据，不是证明。
-- **协议一致性不会自动验证**：数据划分和预处理要人去看，"可比性"这一项会明写这一点。
-- **不判断创新性**：复现回答不了"这个方法有没有意思"，假装能回答正是这类工具失去可信度的方式。
-- **计划推断是保守的**：面对没有一个"像实验"的入口的大型库，它会拒绝并让你写 recipe。
+- **一台机器、一个种子。** 吻合是证据，不是证明。
+- **协议一致性得人看。** 数据怎么划的、怎么预处理的，工具不会自动确认，"可比性"这一项会明写警告。
+- **不判断创新性。** 复现回答不了"这方法有没有意思"，硬要回答反而会失去可信度。
+- **缺资源就是缺资源。** 权重没放、数据要申请，结果就是 BLOCKED，会停在那，不会想办法绕过去，也不编数字。
+- **确实没有可执行入口的大仓库**，它会报错让你写 recipe，而不是随便找个脚本跑。
 
 ## 文档
 
@@ -261,13 +272,13 @@ export PAPERREPRO_MODEL=deepseek-chat
 |---|---|
 | [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md) | 目标、约束、各阶段的验收标准 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 分层、模块地图、数据流 |
-| [docs/RUBRIC.md](docs/RUBRIC.md) | 证据等级与判定标准的规范性定义 |
+| [docs/RUBRIC.md](docs/RUBRIC.md) | 证据等级与判定标准的正式定义 |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | 那些改起来很贵的技术决策 |
 | [docs/DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md) | 改了什么、坏了什么 |
-| [docs/TEST_REPORT.md](docs/TEST_REPORT.md) | 测试的覆盖范围与缺口 |
+| [docs/TEST_REPORT.md](docs/TEST_REPORT.md) | 测了什么、没测什么 |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | 阶段划分与当前进度 |
 | [docs/REPRODUCTION_REPORT.md](docs/REPRODUCTION_REPORT.md) | 第一个真实执行的案例 |
-| [docs/benchmark/benchmark.md](docs/benchmark/benchmark.md) | 二十案例判定一致性基准（准确率/精确率/召回率/混淆矩阵） |
+| [docs/benchmark/benchmark.md](docs/benchmark/benchmark.md) | 二十案例判定一致性基准 |
 
 ## 许可
 
