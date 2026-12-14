@@ -11,12 +11,13 @@ from ..textutil import (
     is_number,
     metric_canonical,
     norm,
+    norm_key,
     split_sentences,
 )
 
 __all__ = ["extract_claims"]
 
-MAX_CLAIMS = 40
+MAX_CLAIMS = 100
 
 _OURS = re.compile(r"\b(ours?|this work|proposed|our method|our model)\b", re.IGNORECASE)
 _DATASET_HEADERS = ("dataset", "data", "corpus", "benchmark", "task")
@@ -195,6 +196,57 @@ def _claims_from_text(doc: PaperDoc, start: int) -> list[Claim]:
     return claims
 
 
+def _paper_names(doc: PaperDoc) -> list[str]:
+    """Method names the paper uses for itself, from its title and captions."""
+    names: list[str] = []
+    title = (doc.title or "").strip()
+    if title:
+        head = re.split(r"\s+(?:for|on|with|of)\s+|:", title, maxsplit=1, flags=re.IGNORECASE)[0]
+        head = re.sub(r"[^A-Za-z0-9+\-]", " ", head).strip()
+        if len(head) >= 3:
+            names.append(head)
+    for table in doc.tables:
+        match = re.search(r"\b(?:of|by|with|propose[sd]?)\s+([A-Z][A-Za-z0-9\-]{2,})", table.caption)
+        if match:
+            names.append(match.group(1))
+    return names
+
+
+def _mark_paper_rows(doc: PaperDoc, claims: list[Claim]) -> None:
+    """Recognise the paper's own model even when rows are not labelled "ours".
+
+    Wide PDF tables usually name the method directly (e.g. "TimeRCD"). Without
+    this, a single in-text prose claim suppresses the fallback that marks every
+    remaining row as the paper's result, and baselines win the ledger.
+    """
+    keys = [norm_key(name) for name in _paper_names(doc)]
+    keys = [key for key in keys if len(key) >= 3]
+    if not keys:
+        return
+    for claim in claims:
+        if claim.row_label in {"", "(in-text)", "(paper)"}:
+            continue
+        row_key = norm_key(claim.row_label)
+        if any(key == row_key or (len(key) >= 4 and key in row_key) for key in keys):
+            claim.role = "paper"
+
+
+def _cap_claims(claims: list[Claim], limit: int) -> list[Claim]:
+    """Round-robin across metrics so a wide table does not crowd out the rest."""
+    if len(claims) <= limit:
+        return claims
+    groups: dict[str, list[Claim]] = {}
+    for claim in claims:
+        groups.setdefault(claim.metric, []).append(claim)
+    keys = list(groups)
+    selected: list[Claim] = []
+    while len(selected) < limit and any(groups.values()):
+        for key in keys:
+            if groups[key] and len(selected) < limit:
+                selected.append(groups[key].pop(0))
+    return selected
+
+
 def _renumber(claims: list[Claim]) -> list[Claim]:
     ordered = sorted(claims, key=lambda c: (c.role != "paper", c.metric, c.value))
     for idx, claim in enumerate(ordered, start=1):
@@ -219,11 +271,12 @@ def extract_claims(doc: PaperDoc) -> list[Claim]:
         seen.add(key)
         unique.append(claim)
 
+    _mark_paper_rows(doc, unique)
     if not any(c.role == "paper" for c in unique):
         # No row was marked "ours"; assume the table's own numbers are the claim.
         for claim in unique:
             claim.role = "paper"
             claim.row_label = claim.row_label or "(paper)"
 
-    unique = unique[:MAX_CLAIMS]
-    return _renumber(unique)
+    ordered = _renumber(unique)
+    return _renumber(_cap_claims(ordered, MAX_CLAIMS))

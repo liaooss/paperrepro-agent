@@ -13,6 +13,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 from ..models import PaperDoc, PaperTable
+from ..textutil import dataset_canonical, metric_canonical, norm
 
 __all__ = ["load_paper"]
 
@@ -434,6 +435,266 @@ def _parse_html(src: str, path: str) -> PaperDoc:
 # PDF
 # --------------------------------------------------------------------------- #
 
+# pypdf flattens tables into lines. Two layouts are worth recovering:
+#   * conventional: the header names the metrics, each row is a method;
+#   * row-group: the header names the datasets and a standalone label line
+#     ("Affiliation-F1", "VUS-PR", ...) starts a block of method rows.
+# The second is common in wide benchmark tables and is what makes PDF lossy.
+_TABLE_CAPTION = re.compile(r"^\s*Table\s+\d+[.:]?\s*(.*)$", re.IGNORECASE)
+_RANK_COLUMN = re.compile(r"^\d+(?:st|nd|rd|th)$", re.IGNORECASE)
+_DECIMAL = re.compile(r"-?\d+\.\d+")
+_NON_DATASET_COLUMNS = frozenset(
+    {
+        "metric",
+        "metrics",
+        "model",
+        "models",
+        "method",
+        "methods",
+        "dataset",
+        "datasets",
+        "total",
+        "univariate",
+        "multivariate",
+        "all",
+        "average",
+        "avg",
+        "mean",
+        "rank",
+    }
+)
+_GROUP_LABEL = re.compile(r"\bmodels?\b|\btotal\b", re.IGNORECASE)
+_NUMERIC_CELL = re.compile(r"-?\d+(?:\.\d+)?")
+
+
+def _pdf_header(line: str) -> bool:
+    """Is this flattened line plausibly the header of a result table?"""
+    tokens = line.split()
+    if len(tokens) < 3:
+        return False
+    if len(_DECIMAL.findall(line)) > max(1, len(tokens) // 4):
+        return False
+    if {norm(t) for t in tokens} & {"model", "models", "method", "methods"}:
+        return True
+    return any(metric_canonical(t) for t in tokens)
+
+
+def _pdf_metric_label(line: str, next_line: str) -> str | None:
+    """A metric written on its own line, introducing a block of method rows."""
+    text = line.strip()
+    if not text or len(text.split()) > 6 or len(text) > 60:
+        return None
+    if _DECIMAL.search(text) or _GROUP_LABEL.search(text):
+        return None
+    # The structural signal matters more than the name: the label is followed
+    # by a row with several numbers. This also accepts unfamiliar metrics.
+    if len(_DECIMAL.findall(next_line)) >= 3:
+        return text
+    return None
+
+
+def _pdf_dataset_columns(tokens: list[str]) -> list[str]:
+    columns: list[str] = []
+    for token in tokens:
+        # A known dataset wins over a loose metric alias: the substring matcher
+        # maps "Power" -> wer and "SMAP" -> map, which would silently shift
+        # every following cell one column to the left.
+        if dataset_canonical(token):
+            columns.append(token)
+            continue
+        if norm(token) in _NON_DATASET_COLUMNS or _RANK_COLUMN.match(token):
+            continue
+        if metric_canonical(token):
+            continue
+        columns.append(token)
+    return columns
+
+
+_PROSE_TOKENS = frozenset({"of", "the", "with", "for", "and", "in", "to", "a", "an", "is", "are"})
+
+
+def _pdf_result_row(line: str, expected: int) -> tuple[str, list[str]] | None:
+    """Parse a result row, or return ``None`` when its cells cannot be trusted.
+
+    Strict by design. A cell-count mismatch, a stray unit or an out-of-range
+    number means the flattened text did not preserve the row; guessing column
+    meanings would silently report wrong numbers under the right column name.
+    """
+    tokens = line.split()
+    label_tokens: list[str] = []
+    first = len(tokens)
+    for idx, token in enumerate(tokens):
+        if _DECIMAL.match(token):
+            first = idx
+            break
+        label_tokens.append(token)
+    if first == len(tokens) or not label_tokens or len(label_tokens) > 4:
+        return None
+    if {word.lower() for word in label_tokens} & _PROSE_TOKENS:
+        return None
+    label = " ".join(label_tokens).strip()
+    if len(label) > 40:
+        return None
+
+    values: list[str] = []
+    for token in tokens[first:]:
+        clean = token.split("±")[0].rstrip("∗*†‡%").rstrip(".,;:")
+        if _DECIMAL.fullmatch(clean):
+            if not 0.0 <= float(clean) <= 100.0:
+                return None  # page numbers, counts or latencies are not scores
+            values.append(clean)
+        elif _NUMERIC_CELL.fullmatch(clean):
+            continue  # integer ranking columns
+        else:
+            return None  # e.g. "35.5M" or a word interleaved between cells
+    if len(values) != expected:
+        return None
+    return label, values
+
+
+def _pdf_visual_rows(reader) -> list[list[str]]:
+    """Numeric token sequences grouped by text-matrix Y coordinate.
+
+    Independent of the flattened reading order, so a row assembled from two
+    different visual lines can be detected and dropped.
+    """
+    visual: list[list[str]] = []
+    for page in reader.pages:
+        buckets: dict[float, list[str]] = {}
+        try:
+            def visit(text, _cm, tm, _font, _size):
+                if text.strip():
+                    buckets.setdefault(round(float(tm[5]), 1), []).append(text)
+            page.extract_text(visitor_text=visit)
+        except Exception:
+            continue
+        for y in sorted(buckets):
+            numbers = _DECIMAL.findall(" ".join(buckets[y]))
+            if numbers:
+                visual.append(numbers)
+    return visual
+
+
+def _visual_match(values: list[str], visual_rows: list[list[str]]) -> bool:
+    needle = " ".join(values)
+    return any(needle in " ".join(row) for row in visual_rows)
+
+
+def _parse_pdf_tables(
+    text: str, visual_rows: list[list[str]] | None = None
+) -> tuple[list[PaperTable], list[str]]:
+    """Recover :class:`PaperTable` objects from flattened pypdf text.
+
+    Rows that cannot be mapped unambiguously are dropped and reported, rather
+    than emitted with numbers shifted into the wrong columns.
+    """
+    lines = text.splitlines()
+    tables: list[PaperTable] = []
+    warnings: list[str] = []
+    rejected = 0
+    i = 0
+    while i < len(lines):
+        if not _TABLE_CAPTION.match(lines[i]):
+            i += 1
+            continue
+        caption_parts = [lines[i].strip()]
+        j = i + 1
+        while j < len(lines) and not _pdf_header(lines[j]):
+            if _TABLE_CAPTION.match(lines[j]):
+                break
+            caption_parts.append(lines[j].strip())
+            j += 1
+        if j >= len(lines) or not _pdf_header(lines[j]):
+            i = max(j, i + 1)
+            continue
+
+        header_tokens = lines[j].split()
+        caption = " ".join(part for part in caption_parts if part)
+        row_group = any(norm(token) in {"metric", "metrics"} for token in header_tokens)
+        dataset_cols = _pdf_dataset_columns(header_tokens) if row_group else []
+        if row_group:
+            expected = len(dataset_cols)
+        else:
+            metric_headers = [token for token in header_tokens if metric_canonical(token)]
+            expected = len(metric_headers) if metric_headers else max(0, len(header_tokens) - 1)
+        j += 1
+
+        metric = ""
+        grouped: dict[str, list[tuple[str, list[str]]]] = {}
+        plain_rows: list[list[str]] = []
+        while j < len(lines):
+            stripped = lines[j].strip()
+            k = j + 1
+            while k < len(lines) and not lines[k].strip():
+                k += 1
+            next_line = lines[k] if k < len(lines) else ""
+
+            if _TABLE_CAPTION.match(stripped):
+                break
+            label = _pdf_metric_label(stripped, next_line)
+            if label:
+                metric = label
+                j += 1
+                continue
+            if _DECIMAL.search(stripped):
+                parsed = _pdf_result_row(stripped, expected)
+                if parsed is None:
+                    rejected += 1
+                    j += 1
+                    continue
+                row_label, values = parsed
+                if visual_rows is not None and not _visual_match(values, visual_rows):
+                    rejected += 1
+                    j += 1
+                    continue
+                if row_group:
+                    grouped.setdefault(metric, []).append((row_label, values))
+                else:
+                    plain_rows.append([row_label] + values)
+                j += 1
+                continue
+            if len(stripped.split()) <= 8 and _GROUP_LABEL.search(stripped):
+                j += 1  # "Zero-Shot Models" / "Grand Total" keep the metric.
+                continue
+            break  # Prose or a section heading ends the table.
+
+        if row_group:
+            for met, entries in grouped.items():
+                if not met or not entries:
+                    continue
+                canon = metric_canonical(met) or met
+                long_rows = [
+                    [row_label, dataset, value]
+                    for row_label, values in entries
+                    for dataset, value in zip(dataset_cols, values)
+                ]
+                if not long_rows:
+                    continue
+                tables.append(
+                    PaperTable(
+                        id=f"Table {len(tables) + 1} ({met})",
+                        caption=caption,
+                        header=["Model", "Dataset", canon],
+                        rows=long_rows,
+                    )
+                )
+        elif plain_rows:
+            tables.append(
+                PaperTable(
+                    id=f"Table {len(tables) + 1}",
+                    caption=caption,
+                    header=header_tokens,
+                    rows=plain_rows,
+                )
+            )
+        i = j
+    if rejected:
+        warnings.append(
+            f"{rejected} candidate PDF row(s) were dropped because their cells "
+            "could not be mapped to columns without ambiguity."
+        )
+    return tables, warnings
+
 
 def _parse_pdf(path: str) -> PaperDoc:
     try:
@@ -451,16 +712,22 @@ def _parse_pdf(path: str) -> PaperDoc:
     for page in reader.pages:
         chunks.append(page.extract_text() or "")
     text = "\n".join(chunks)
+    visual_rows = _pdf_visual_rows(reader)
+    tables, parse_warnings = _parse_pdf_tables(text, visual_rows)
     # Headings are unrecoverable from text, so expose the whole body as one section.
     sections = {"Body": text} if text.strip() else {}
+    warnings = ["PDF input: tables are reconstructed from extracted text; verify the numbers against the page."]
+    warnings.extend(parse_warnings)
+    if not tables:
+        warnings.append("No tables recognised in the PDF; pass the LaTeX source for table-level claims.")
     return PaperDoc(
         path=path,
         format="pdf",
         title=Path(path).stem,
         sections=sections,
-        tables=[],
+        tables=tables,
         text=text,
-        warnings=["PDF input: tables are not parsed; pass the LaTeX source for table-level claims."],
+        warnings=warnings,
     )
 
 

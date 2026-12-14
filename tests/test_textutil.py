@@ -31,12 +31,27 @@ class TestMetricCanonical(unittest.TestCase):
     def test_unknown_header(self):
         self.assertIsNone(metric_canonical("Favourite colour"))
 
+    def test_anomaly_detection_metrics(self):
+        expected = {
+            "Affiliation-F": "affiliation_f1",
+            "Affiliation-F1": "affiliation_f1",
+            "Aff-F": "affiliation_f1",
+            "F1-T": "f1_t",
+            "Std-F1": "standard_f1",
+            "VUS-PR": "vus_pr",
+            "VUS-ROC": "vus_roc",
+        }
+        for header, canon in expected.items():
+            self.assertEqual(metric_canonical(header), canon, header)
+
 
 class TestDatasetCanonical(unittest.TestCase):
     def test_aliases(self):
         self.assertEqual(dataset_canonical("Results on CIFAR-10."), "cifar10")
         self.assertEqual(dataset_canonical("ImageNet-1k"), "imagenet")
         self.assertEqual(dataset_canonical("MS-COCO"), "coco")
+        self.assertEqual(dataset_canonical("SWaT"), "swat")
+        self.assertEqual(dataset_canonical("IOPS"), "iops")
         self.assertIsNone(dataset_canonical("our private corpus"))
 
 

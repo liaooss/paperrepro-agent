@@ -37,6 +37,13 @@ METRIC_SYNONYMS: dict[str, tuple[str, ...]] = {
     "return": ("episode return", "average return", "mean return"),
     "iou": ("iou", "miou", "mean iou", "jaccard"),
     "dice": ("dice", "dice score", "dice coefficient"),
+    # Time-series anomaly detection (TSB-AD style) metrics. These are often
+    # printed as PDF row-group labels rather than as ordinary column headers.
+    "affiliation_f1": ("affiliation-f1", "affiliation-f", "affiliation f1", "aff-f", "aff-f1"),
+    "f1_t": ("f1-t", "f1t"),
+    "standard_f1": ("standard-f1", "standard f1", "standard-f", "std-f1", "std-f"),
+    "vus_pr": ("vus-pr", "vuspr", "vus pr"),
+    "vus_roc": ("vus-roc", "vusroc", "vus roc"),
 }
 
 # Headers that look like metrics but are properties of the model, not results.
@@ -82,6 +89,24 @@ DATASET_SYNONYMS: dict[str, tuple[str, ...]] = {
     "the_pile": ("the pile", "the-pile"),
     "laion": ("laion",),
     "vqa": ("vqa", "vqa2", "vqav2"),
+    # TSB-AD univariate/multivariate anomaly-detection benchmarks. Exact names
+    # matter here: PDF tables print them as terse column labels (e.g. "SWaT").
+    "iops": ("iops",),
+    "mgab": ("mgab",),
+    "nab": ("nab",),
+    "nek": ("nek",),
+    "power": ("power",),
+    "sed": ("sed",),
+    "stock": ("stock",),
+    "tods": ("tods",),
+    "ucr": ("ucr",),
+    "wsd": ("wsd",),
+    "yahoo": ("yahoo",),
+    "msl": ("msl",),
+    "psm": ("psm",),
+    "smap": ("smap",),
+    "smd": ("smd",),
+    "swat": ("swat",),
 }
 
 _ALIAS_TO_METRIC: dict[str, str] = {}

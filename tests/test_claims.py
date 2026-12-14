@@ -65,5 +65,50 @@ class TestMarkdownClaims(unittest.TestCase):
         self.assertTrue(all(c.value in {"68.3", "43.3"} for c in reference))
 
 
+class TestPdfClaims(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from paperrepro.ingest.paper import _parse_pdf_tables
+        from paperrepro.models import PaperDoc
+
+        flattened = """\
+Table 1. Performance of TimeRCD against baselines.
+Metric Model IOPS MGAB NAB 1st 2nd
+Zero-Shot Models
+Affiliation-F1
+TimeRCD 86.98 74.54 93.81 07 04
+DADA 89.37 67.66 86.56 03 03
+F1-T
+TimeRCD 45.39 9.05 50.49 11 03
+VUS-PR
+TimeRCD 42.98 3.09 44.65 10 03
+"""
+        tables, _ = _parse_pdf_tables(flattened)
+        doc = PaperDoc(
+            path="TimeRCD.pdf",
+            format="pdf",
+            title="TimeRCD",
+            tables=tables,
+            text="",
+        )
+        cls.claims = extract_claims(doc)
+
+    def test_method_from_title_is_the_paper_row(self):
+        paper = [c for c in self.claims if c.role == "paper"]
+        self.assertTrue(paper)
+        self.assertTrue(all(c.row_label == "TimeRCD" for c in paper))
+
+    def test_all_metric_groups_are_kept(self):
+        self.assertEqual(
+            {c.metric for c in self.claims},
+            {"affiliation_f1", "f1_t", "vus_pr"},
+        )
+
+    def test_values_keep_their_dataset(self):
+        pairs = {(c.metric, c.value, c.dataset) for c in self.claims}
+        self.assertIn(("affiliation_f1", "86.98", "iops"), pairs)
+        self.assertIn(("vus_pr", "42.98", "iops"), pairs)
+
+
 if __name__ == "__main__":
     unittest.main()
