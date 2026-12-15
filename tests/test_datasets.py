@@ -1,0 +1,245 @@
+"""Dataset source discovery and generated download steps."""
+
+from __future__ import annotations
+
+import ast
+import base64
+import io
+import json
+import re
+import sys
+import tempfile
+import unittest
+import urllib.request
+import zipfile
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from threading import Thread
+
+import helpers
+from paperrepro.execute.datasets import (
+    DatasetSource,
+    data_steps,
+    describe_datasets,
+    discover_dataset_sources,
+)
+from paperrepro.ingest.repo import scan_repo
+from paperrepro.models import PaperDoc
+
+
+def _paper(text: str) -> PaperDoc:
+    return PaperDoc(path="paper.md", format="markdown", title="Test", text=text, sections={"Body": text})
+
+
+class TestDiscovery(unittest.TestCase):
+    def test_known_source_only_for_named_dataset(self):
+        doc = _paper("We evaluate on CIFAR-10 and report accuracy.")
+        repo = helpers.make_repo({"README.md": "# Repo\n"})
+        try:
+            scan = scan_repo(str(repo))
+            sources = discover_dataset_sources(doc, scan)
+        finally:
+            helpers.cleanup(repo)
+        self.assertEqual(len(sources), 1)
+        self.assertEqual(sources[0].dataset, "cifar10")
+        self.assertIn("cifar-10-python", sources[0].url)
+
+    def test_no_source_for_unmentioned_dataset(self):
+        doc = _paper("A purely theoretical result with no datasets.")
+        repo = helpers.make_repo({"README.md": "# Repo\n"})
+        try:
+            sources = discover_dataset_sources(doc, scan_repo(str(repo)))
+        finally:
+            helpers.cleanup(repo)
+        self.assertEqual(sources, [])
+
+    def test_explicit_readme_url_wins(self):
+        doc = _paper("Evaluated on SST-2.")
+        repo = helpers.make_repo({
+            "README.md": """
+            # Repo
+            wget -O "data/SST-2.zip" "https://dl.fbaipublicfiles.com/glue/data/SST-2.zip"
+            """
+        })
+        try:
+            sources = discover_dataset_sources(doc, scan_repo(str(repo)))
+        finally:
+            helpers.cleanup(repo)
+        self.assertTrue(sources)
+        self.assertEqual(sources[0].dest, "data")
+        self.assertEqual(sources[0].evidence, "README/script URL")
+
+    def test_foreign_host_is_refused(self):
+        doc = _paper("Evaluated on SST-2.")
+        repo = helpers.make_repo({
+            "README.md": 'curl -o data/x.zip "https://evil.example.com/SST-2.zip"'
+        })
+        try:
+            sources = discover_dataset_sources(doc, scan_repo(str(repo)))
+        finally:
+            helpers.cleanup(repo)
+        self.assertFalse(any("evil.example" in s.url for s in sources))
+
+
+class TestVisibility(unittest.TestCase):
+    def test_public_dataset_is_marked_public(self):
+        doc = _paper("We evaluate on CIFAR-10.")
+        repo = helpers.make_repo({"README.md": "# Repo\n"})
+        try:
+            records = describe_datasets(doc, scan_repo(str(repo)))
+        finally:
+            helpers.cleanup(repo)
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0].visibility, "public")
+        self.assertIn("cifar-10-python", records[0].source)
+
+    def test_gated_dataset_is_marked_non_public(self):
+        doc = _paper("We use MIMIC-III for clinical prediction.")
+        repo = helpers.make_repo({"README.md": "# Repo\n"})
+        try:
+            records = describe_datasets(doc, scan_repo(str(repo)))
+        finally:
+            helpers.cleanup(repo)
+        by_name = {r.name: r for r in records}
+        self.assertEqual(by_name["mimic3"].visibility, "non_public")
+        self.assertIn("PhysioNet", by_name["mimic3"].reason)
+
+    def test_unknown_dataset_is_not_claimed_public(self):
+        doc = _paper("Results on our new dataset.")
+        repo = helpers.make_repo({"README.md": "# Repo\nno public data\n"})
+        try:
+            # No recognised dataset name means no records at all.
+            records = describe_datasets(doc, scan_repo(str(repo)))
+        finally:
+            helpers.cleanup(repo)
+        self.assertEqual(records, [])
+
+    def test_restricted_readme_marks_named_dataset_non_public(self):
+        doc = _paper("We evaluate on ImageNet.")
+        repo = helpers.make_repo({
+            "README.md": "# Repo\nDataset requires request access; contact the authors."
+        })
+        try:
+            records = describe_datasets(doc, scan_repo(str(repo)))
+        finally:
+            helpers.cleanup(repo)
+        by_name = {r.name: r for r in records}
+        self.assertEqual(by_name["imagenet"].visibility, "non_public")
+
+
+class TestGeneratedCommand(unittest.TestCase):
+    def test_command_decodes_to_self_contained_script(self):
+        source = DatasetSource("sst2", "https://dl.fbaipublicfiles.com/glue/data/SST-2.zip", "data", "SST-2", "test")
+        cmd = data_steps([source])[0]
+        self.assertTrue(cmd.startswith('{python} -c "import base64;'))
+        payload = re.search(r"b64decode\('([^']+)'\)", cmd).group(1)
+        script = base64.b64decode(payload).decode("utf-8")
+        self.assertIn("urllib.request", script)
+        self.assertIn("MANIFEST.txt", script)
+        self.assertIn("https://dl.fbaipublicfiles.com/glue/data/SST-2.zip", script)
+
+    def test_fetch_script_downloads_extracts_and_is_idempotent(self):
+        """Execute the generated script against a local HTTP server."""
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("SST-2/dev.tsv", "sentence\tlabel\nhello\t1\n")
+        payload = buf.getvalue()
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+            def log_message(self, *_args):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            url = f"http://127.0.0.1:{server.server_port}/SST-2.zip"
+            source = DatasetSource("sst2", url, "data", "SST-2", "test")
+            cmd = data_steps([source])[0]
+            script_b64 = re.search(r"b64decode\('([^']+)'\)", cmd).group(1)
+            script = base64.b64decode(script_b64).decode("utf-8")
+
+            with tempfile.TemporaryDirectory() as tmp:
+                # Patch the spec embedded in the script to point at the local server.
+                import json as _json
+                spec_match = re.search(r"spec = json\.loads\((.+?)\)\n", script)
+                spec = ast.literal_eval(spec_match.group(1))
+                if isinstance(spec, str):
+                    spec = _json.loads(spec)
+                spec["url"] = url
+                spec["dest"] = "data"
+                script = script.replace(spec_match.group(1), repr(_json.dumps(spec)))
+
+                target = Path(tmp) / "data"
+                code = compile(script, "<fetch>", "exec")
+                import os
+                old = os.getcwd()
+                os.chdir(tmp)
+                try:
+                    exec(code, {"__name__": "__main__"})
+                    self.assertTrue((target / "SST-2" / "dev.tsv").exists())
+                    self.assertTrue((target / "MANIFEST.txt").exists())
+                    # Second run is a no-op thanks to the manifest.
+                    exec(code, {"__name__": "__main__"})
+                finally:
+                    os.chdir(old)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_path_traversal_member_is_rejected(self):
+        """A crafted zip with ../ members must not write outside dest."""
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("../escape.txt", "bad")
+        payload = buf.getvalue()
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+            def log_message(self, *_args):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            source = DatasetSource(
+                "sst2", f"http://127.0.0.1:{server.server_port}/bad.zip", "data", "SST-2", "test"
+            )
+            cmd = data_steps([source])[0]
+            script = base64.b64decode(re.search(r"b64decode\('([^']+)'\)", cmd).group(1)).decode("utf-8")
+            import json as _json
+            import os
+            m = re.search(r"spec = json\.loads\((.+?)\)\n", script)
+            spec = ast.literal_eval(m.group(1))
+            if isinstance(spec, str):
+                spec = _json.loads(spec)
+            spec["url"] = source.url
+            script = script.replace(m.group(1), repr(_json.dumps(spec)))
+            with tempfile.TemporaryDirectory() as tmp:
+                old = os.getcwd()
+                os.chdir(tmp)
+                try:
+                    with self.assertRaises(SystemExit) as ctx:
+                        exec(compile(script, "<fetch>", "exec"), {"__name__": "__main__"})
+                    self.assertEqual(ctx.exception.code, 2)
+                    self.assertFalse(Path(tmp).parent.joinpath("escape.txt").exists())
+                finally:
+                    os.chdir(old)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,61 @@
+"""Rendering of the executed-run report (comparison table + dataset inventory)."""
+
+import unittest
+
+import helpers  # noqa: F401
+from paperrepro.execute.case import RunAssessment
+from paperrepro.execute.compare import ClaimOutcome
+from paperrepro.execute.datasets import DatasetRecord
+from paperrepro.execute.recipe import Recipe
+from paperrepro.execute.report import render_run_markdown
+from paperrepro.execute.runner import RunResult
+from paperrepro.execute.viability import Viability
+
+
+def _assessment(records, outcomes):
+    return RunAssessment(
+        name="demo",
+        paper="paper.pdf",
+        repo="repo",
+        recipe=Recipe(name="demo", eval_cmd="{python} main.py"),
+        run=RunResult(recipe="demo", backend="local", status="failed", failure="NO_METRIC_PARSED"),
+        outcomes=outcomes,
+        viability=Viability(score=2.2, recommendation="do_not_use"),
+        datasets=records,
+        status="INSUFFICIENT_EVIDENCE",
+        status_reason="no measurement",
+    )
+
+
+class TestRunReport(unittest.TestCase):
+    def test_dataset_section_shows_public_and_non_public(self):
+        records = [
+            DatasetRecord("cifar10", "public", "public source", "https://example.org/a.tar.gz", "data"),
+            DatasetRecord("mimic3", "non_public", "PhysioNet credentialed access"),
+        ]
+        text = render_run_markdown(_assessment(records, []))
+        self.assertIn("## Datasets", text)
+        self.assertIn("public (downloaded)", text)
+        self.assertIn("non-public dataset", text)
+        self.assertIn("PhysioNet credentialed access", text)
+        self.assertIn("cannot be downloaded automatically", text)
+
+    def test_comparison_table_has_note_column(self):
+        outcome = ClaimOutcome(
+            claim_id="C01",
+            metric="accuracy",
+            raw_metric="Accuracy",
+            paper_value="91.3",
+            measured=None,
+            delta=None,
+            status="NOT_RUN",
+            note="the run did not report this metric",
+        )
+        text = render_run_markdown(_assessment([], [outcome]))
+        self.assertIn("| Claim | Metric | Paper | Measured | Delta (points) | Status | Note |", text)
+        self.assertIn("the run did not report this metric", text)
+        self.assertIn("not run", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

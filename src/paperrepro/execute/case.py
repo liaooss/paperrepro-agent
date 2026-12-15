@@ -27,6 +27,7 @@ from ..textutil import metric_canonical
 from .compare import ClaimOutcome, compare_claims, summarise_outcomes
 from .recipe import Recipe, load_recipe
 from .recommendation import Recommendation, recommend
+from .datasets import describe_datasets, mark_download_results
 from .repair import MAX_ATTEMPTS, RepairPolicy, run_with_repair
 from .report import render_run_markdown
 from .runner import RunResult, execute_recipe
@@ -61,6 +62,7 @@ class RunAssessment:
     status_reason: str = ""
     plan: str = ""
     plan_result: PlanResult | None = None
+    datasets: list = field(default_factory=list)
     markdown: str = ""
 
     def to_dict(self) -> dict[str, Any]:
@@ -94,6 +96,9 @@ class RunAssessment:
             ),
             "recommendation": self.recommendation.to_dict() if self.recommendation else None,
             "outcomes": [o.to_dict() for o in self.outcomes],
+            "datasets": [
+                d.to_dict() if hasattr(d, "to_dict") else d for d in self.datasets
+            ],
             "outcome_summary": summarise_outcomes(self.outcomes),
             "viability": self.viability.to_dict(),
             "findings": [f.to_dict() for f in self.findings],
@@ -337,6 +342,7 @@ def run_case(
     doc: PaperDoc = load_paper(paper_path)
     scan: RepoScan = scan_repo(repo_path)
     claims = extract_claims(doc)
+    dataset_records = describe_datasets(doc, scan)
 
     plan_result: PlanResult | None = None
     if recipe_dict:
@@ -427,6 +433,8 @@ def run_case(
             gpu=gpu,
             policy=RepairPolicy(enabled=repair, max_attempts=max_repairs),
         )
+    dataset_records = mark_download_results(dataset_records, run.commands)
+
     adapter_metrics: dict[str, float] = {}
     if adapter is not None and domain_profile is not None:
         declared = metric_canonical(recipe.metric) or recipe.metric
@@ -493,6 +501,7 @@ def run_case(
         status_reason=status_reason,
         plan=plan,
         plan_result=plan_result,
+        datasets=dataset_records,
     )
     evaluation = evaluate_research(assessment)
     assessment.evaluation = evaluation

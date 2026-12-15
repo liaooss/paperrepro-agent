@@ -19,6 +19,7 @@ from ..extract.claims import extract_claims
 from ..ingest.repo import read_manifest_commands
 from ..models import PaperDoc, RepoScan
 from ..textutil import METRIC_SYNONYMS
+from ..execute.datasets import data_steps, discover_dataset_sources
 from ..execute.recipe import Recipe
 
 __all__ = ["infer_recipe", "PlanError"]
@@ -207,11 +208,25 @@ def infer_recipe(doc: PaperDoc, scan: RepoScan, name: str = "inferred") -> Recip
 
     install = _install_steps(scan, notes)
 
+    sources = discover_dataset_sources(doc, scan)
+    data = data_steps(sources)
+    if sources:
+        seen_datasets: list[str] = []
+        for source in sources:
+            if source.dataset not in seen_datasets:
+                seen_datasets.append(source.dataset)
+        notes.append(
+            f"data: {len(sources)} download(s) for datasets incl. {', '.join(seen_datasets[:6])} "
+            f"(evidence: {sources[0].evidence})"
+        )
+    else:
+        notes.append("data: no downloadable dataset source found with explicit evidence")
+
     recipe = Recipe(
         name=name,
         eval_cmd=eval_cmd,
         install=install,
-        data=[],
+        data=data,
         metric=metric,
         source="inferred",
         notes="; ".join(notes),
@@ -221,13 +236,34 @@ def infer_recipe(doc: PaperDoc, scan: RepoScan, name: str = "inferred") -> Recip
     return recipe
 
 
+def _display_data_command(cmd: str) -> str:
+    """Show the intent of a generated fetch command, not its base64 payload."""
+    match = re.search(r"b64decode\('([^']+)'\)", cmd)
+    if not match:
+        return cmd
+    try:
+        import ast
+        import base64
+        import json
+
+        script = base64.b64decode(match.group(1)).decode("utf-8")
+        spec_match = re.search(r"spec = json\.loads\((.+?)\)\n", script)
+        if spec_match:
+            value = ast.literal_eval(spec_match.group(1).strip())
+            spec = value if isinstance(value, dict) else json.loads(value)
+            return f"{{python}} fetch dataset from {spec['url']} -> {spec['dest']}"
+    except Exception:
+        pass
+    return f"{{python}} <generated stdlib fetch script ({len(match.group(1))} b64 chars)>"
+
+
 def describe(recipe: Recipe) -> str:
     """Human-readable plan, printed before anything is executed."""
     lines = [f"plan: {recipe.name} (source: {recipe.source})"]
     for idx, cmd in enumerate(recipe.install, start=1):
         lines.append(f"  install {idx}: {cmd}")
     for idx, cmd in enumerate(recipe.data, start=1):
-        lines.append(f"  data    {idx}: {cmd}")
+        lines.append(f"  data    {idx}: {_display_data_command(cmd)}")
     lines.append(f"  eval      : {recipe.eval_cmd}")
     if recipe.notes:
         lines.append(f"  notes     : {recipe.notes}")

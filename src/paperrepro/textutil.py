@@ -89,6 +89,12 @@ DATASET_SYNONYMS: dict[str, tuple[str, ...]] = {
     "the_pile": ("the pile", "the-pile"),
     "laion": ("laion",),
     "vqa": ("vqa", "vqa2", "vqav2"),
+    # Credentialed / access-gated datasets, recognised so the report can name
+    # them as non-public rather than silently omitting them.
+    "mimic3": ("mimic-iii", "mimic3", "mimic iii"),
+    "mimic4": ("mimic-iv", "mimic4", "mimic iv"),
+    "chexpert": ("chexpert",),
+    "ukbiobank": ("uk biobank", "ukbiobank"),
     # TSB-AD univariate/multivariate anomaly-detection benchmarks. Exact names
     # matter here: PDF tables print them as terse column labels (e.g. "SWaT").
     "iops": ("iops",),

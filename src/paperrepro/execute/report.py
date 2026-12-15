@@ -64,14 +64,45 @@ def render_run_markdown(assessment: "RunAssessment") -> str:
     if outcomes:
         add("## Claim comparison")
         add("")
-        add("| Claim | Metric | Paper | Measured | Delta (points) | Status |")
-        add("|-------|--------|-------|----------|----------------|--------|")
+        add("| Claim | Metric | Paper | Measured | Delta (points) | Status | Note |")
+        add("|-------|--------|-------|----------|----------------|------|------|")
         for o in outcomes:
             measured = "—" if o.measured is None else f"{o.measured:.2f}"
             delta = "—" if o.delta is None else f"{o.delta:+.2f}"
             add(
                 f"| {o.claim_id} | {_cell(o.raw_metric)} | {_cell(o.paper_value)} | {measured} | "
-                f"{delta} | {_STATUS_GLYPH.get(o.status, o.status)} |"
+                f"{delta} | {_STATUS_GLYPH.get(o.status, o.status)} | {_cell(o.note)} |"
+            )
+        add("")
+
+    dataset_records = getattr(assessment, "datasets", []) or []
+    if dataset_records:
+        _VISIBILITY_LABEL = {
+            "public": "public (downloaded)",
+            "non_public": "non-public dataset",
+            "unknown": "not determined",
+        }
+        add("## Datasets")
+        add("")
+        add("| Dataset | Visibility | Source / reason |")
+        add("|---------|-----------|-----------------|")
+        for record in dataset_records:
+            vis = _VISIBILITY_LABEL.get(record.visibility, record.visibility)
+            if "download failed" in record.reason:
+                vis = "public (download failed)"
+            if record.visibility == "public" and record.source and "download failed" not in record.reason:
+                detail = f"{record.source} → `{_cell(record.dest)}`"
+            else:
+                detail = _cell(record.reason)
+            add(f"| {_cell(record.name)} | {vis} | {detail} |")
+        non_public = [r.name for r in dataset_records if r.visibility == "non_public"]
+        if non_public:
+            add("")
+            add(
+                "**Non-public dataset.** "
+                + ", ".join(non_public)
+                + " cannot be downloaded automatically (access request or credential required). "
+                "The reproduction cannot be completed without it."
             )
         add("")
 
