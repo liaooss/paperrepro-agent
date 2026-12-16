@@ -89,9 +89,21 @@ paperrepro run paper.pdf --repo ./code --limit-minutes 60       # 限制时长
 
 20 个完整执行的案例，覆盖 CV、NLP、时间序列、图学习、科学 ML，例如 DistilBERT/SST-2（论文 91.3，实测 91.06）、Fashion-MNIST MLP、DLinear/ETTh1、GCN/Cora；也包含诚实失败（MIMIC-III）和外部资源阻塞（SMB LTE）。基准评测机器判定与人工标签 **20/20 一致**。案例清单见 [examples/cases/](examples/cases/)，评测见 [docs/benchmark/benchmark.md](docs/benchmark/benchmark.md)。
 
-## 配置（可选）
+## 用 LLM 运行（可选）
 
-默认走确定性逻辑、离线可用。配置任意 OpenAI 兼容接口后，LLM 可辅助润色与规划，但不决定结论：
+默认走确定性逻辑、离线可用。要让 LLM 辅助规划，先配置任意 OpenAI 兼容接口。
+
+**这些配置是环境变量，不写进任何文件**——工具只从环境变量读取，没有 `.env` 文件机制。在终端里执行下面对应系统的命令即可（每次开新终端都要重设）：
+
+Windows PowerShell：
+
+```powershell
+$env:PAPERREPRO_BASE_URL = "https://api.deepseek.com/v1"
+$env:PAPERREPRO_API_KEY  = "你的key"
+$env:PAPERREPRO_MODEL    = "deepseek-chat"
+```
+
+Linux / macOS（bash）：
 
 ```bash
 export PAPERREPRO_BASE_URL=https://api.deepseek.com/v1
@@ -99,7 +111,21 @@ export PAPERREPRO_API_KEY=...
 export PAPERREPRO_MODEL=deepseek-chat
 ```
 
-关闭自动规划用 `PAPERREPRO_AUTONOMY=0`。
+想永久生效，Windows 可在"系统属性 → 环境变量"里添加，或写入 PowerShell 配置文件（`$PROFILE`）；Linux/Mac 写入 `~/.bashrc` 或 `~/.zshrc`。
+
+然后**去掉 `--auto`** 运行——`--auto` 会强制走确定性规划、不调用 LLM，这是最容易踩的坑：
+
+```bash
+paperrepro run 论文地址 --repo 代码地址 --data 数据集地址
+```
+
+要点：
+
+- LLM 只辅助提出执行计划，命令和指标必须对得上仓库里真实存在的证据，否则丢弃并回退确定性规划；事实比对和复现状态始终由确定性流水线给出。
+- 配了 key 但没设模型，或接口不可用时，自动回退确定性规划，不报错。
+- 想强制必须 LLM、不许回退：设 `PAPERREPRO_AUTONOMY_LLM_REQUIRED=1`。
+- 想完全不用 LLM：加 `--auto`（即前面启动命令的写法），或设 `PAPERREPRO_LLM=0`。
+- 关闭自动规划、恢复人工审核闸门：设 `PAPERREPRO_AUTONOMY=0`。
 
 ## 文档
 
