@@ -1,12 +1,12 @@
 # Test report
 
-Last run: 2026-12-14, local Windows 11 / Python 3.14.8, and GitHub Actions
+Last run: 2026-12-16, local Windows 11 / Python 3.14.8, and GitHub Actions
 (Ubuntu + Windows, Python 3.10 / 3.12 / 3.13).
 
 ## Summary
 
 ```
-Ran 344 tests in ~112s
+Ran 387 tests in ~40s
 OK
 ```
 

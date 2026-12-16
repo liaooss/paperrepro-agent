@@ -11,13 +11,13 @@ paperrepro run https://arxiv.org/abs/2010.01412 \
   --repo https://github.com/google-research/sam
 ```
 
-当前版本 **0.15.0**，344 个测试通过，CI 正常。
+当前版本 **0.16.0**，387 个测试通过，CI 正常。
 
 ---
 
 ## 主要功能
 
-- **端到端自动化**：仅需论文和代码地址，自动完成规划、环境配置、执行、比对与评价，无需预先编写 recipe 或手动确认。支持通过 `--plan-only` 预览计划。
+- **端到端自动化**：给出论文和代码地址即可自动完成规划、环境配置、执行、比对与评价，无需预先编写 recipe 或手动确认；数据集可由用户通过 `--data` 提供，也可交给工具自动获取。支持通过 `--plan-only` 预览计划。
 - **可追溯的证据链**：从论文结论、代码位置、执行命令、日志行到实测值和差值，每个环节都保留在报告中，可逐项核查。
 - **论文与代码一致性审计**：将论文声明的参数与代码配置逐项对照，附带双方出处，覆盖 10 类常见参数。
 - **多领域适配**：内置 CV、NLP、时间序列、图学习和科学机器学习适配器，从已有文本与结果文件中提取证据，不生成或编造数值。
@@ -138,6 +138,18 @@ paperrepro run paper.pdf --repo ./code --orchestrated --task-store .paperrepro-t
 ```
 
 `--backend` 支持 `local`（venv）、`conda` 和 `docker`。`--limit-minutes N` 限制单次执行时长，`--gpu` 将 GPU 传递给 Docker 后端。
+
+### 数据来源
+
+```bash
+# 没有现成数据：工具按论文/代码中的证据下载公开数据集
+paperrepro run paper.pdf --repo ./code --data no --auto
+
+# 已经下载好：给一个数据集根目录；工具会匹配其中的数据集并跳过对应下载
+paperrepro run paper.pdf --repo ./code --data E:\datasets --auto
+```
+
+`--data <目录>` 会在该目录及浅层子目录中匹配论文和代码提到的数据集。若只提供了一部分，缺失且有公开来源的数据集仍会下载，并在计划备注和报告的 Datasets 表中说明。已有 `MANIFEST` 且文件齐全的缓存会被复用，报告中标为 `public (cached)`；用户提供的数据标为 `user-provided`；需申请或登录的数据集标为 `non-public dataset`。
 
 自动规划由 LLM 提出基于仓库证据的计划。若命令或指标无法在仓库中找到依据，或包含 shell 元字符，则该提议被丢弃并回退到确定性规划器。计划的来源、依据与警告记录在 `results.json` 的 `plan_provenance` 字段中。如需全局关闭自动规划，可设置 `PAPERREPRO_AUTONOMY=0`。
 

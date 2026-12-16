@@ -4,6 +4,37 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.16.0] - 2026-12-16
+
+Dataset ownership is now explicit, and the execution engine is more resilient
+on hosts with restricted filesystems and package-manager quirks.
+
+### Added
+
+- CLI: `paperrepro run ... --data no|<directory>` selects between automatic
+  public download and a user-owned dataset root. Missing datasets under a user
+  root are downloaded from public sources and disclosed in the plan and report.
+- Dataset reports distinguish `user-provided`, `public (cached)`,
+  `public (downloaded)` and `non-public dataset`.
+- README Hugging Face checkpoint downloads are inferred into recipe data steps,
+  skip files already present, and follow the entry point's default uni/multi mode.
+
+### Changed
+
+- Local backends keep venvs and caches under the run directory, share the uv
+  cache across runs, and fall back to the host interpreter when a copied venv
+  interpreter cannot write into the paper checkout.
+- `uv pip install` is used when available, with standard `python -m pip` kept as
+  the fallback. Child processes use run-local temp directories and cleaned
+  Python environment variables.
+
+### Fixed
+
+- Root-only manifests and README pip lines are preferred over nested demo
+  manifests and generic entry points during automatic planning.
+- Failed downloads are attributed to the datasets whose source URL failed,
+  instead of marking every public dataset as failed.
+
 ## [0.15.0] - 2026-12-14
 
 Full autonomous operation: a paper and a code address are now enough to plan,
