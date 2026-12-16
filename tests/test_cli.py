@@ -117,6 +117,34 @@ class TestOtherCommands(unittest.TestCase):
         self.assertEqual(proc.returncode, 0)
         self.assertIn("assess", proc.stdout)
 
+    def test_data_must_be_no_or_existing_directory(self):
+        proc = run_cli(
+            "run",
+            str(helpers.DEMO_PAPER),
+            "--repo",
+            str(helpers.DEMO_REPO),
+            "--data",
+            "does/not/exist",
+            "--auto",
+            "--plan-only",
+        )
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("--data", proc.stderr)
+
+    def test_data_no_is_accepted_for_automatic_download(self):
+        proc = run_cli(
+            "run",
+            str(helpers.DEMO_PAPER),
+            "--repo",
+            str(helpers.DEMO_REPO),
+            "--data",
+            "no",
+            "--auto",
+            "--plan-only",
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("plan:", proc.stdout)
+
     def test_plan_only_with_recipe_does_not_execute(self):
         with tempfile.TemporaryDirectory() as tmp:
             recipe = Path(tmp) / "recipe.json"

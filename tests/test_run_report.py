@@ -40,6 +40,22 @@ class TestRunReport(unittest.TestCase):
         self.assertIn("PhysioNet credentialed access", text)
         self.assertIn("cannot be downloaded automatically", text)
 
+    def test_dataset_section_distinguishes_user_and_cached_data(self):
+        records = [
+            DatasetRecord(
+                "cifar10", "user_provided",
+                "user-provided data root; no download attempted", "", r"E:\data\cifar10",
+            ),
+            DatasetRecord(
+                "sst2", "public", "verified cache present; download skipped",
+                "https://example.org/sst2.zip", "data",
+            ),
+        ]
+        text = render_run_markdown(_assessment(records, []))
+        self.assertIn("| cifar10 | user-provided |", text)
+        self.assertIn("| sst2 | public (cached) |", text)
+        self.assertIn(r"E:\data\cifar10", text)
+
     def test_comparison_table_has_note_column(self):
         outcome = ClaimOutcome(
             claim_id="C01",

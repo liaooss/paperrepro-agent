@@ -27,7 +27,7 @@ from ..textutil import metric_canonical
 from .compare import ClaimOutcome, compare_claims, summarise_outcomes
 from .recipe import Recipe, load_recipe
 from .recommendation import Recommendation, recommend
-from .datasets import describe_datasets, mark_download_results
+from .datasets import mark_download_results, resolve_dataset_plan
 from .repair import MAX_ATTEMPTS, RepairPolicy, run_with_repair
 from .report import render_run_markdown
 from .runner import RunResult, execute_recipe
@@ -274,6 +274,7 @@ def plan_case(
     recipe_path: str | Path | None = None,
     auto: bool = False,
     settings: Settings | None = None,
+    data_root: str = "",
 ) -> tuple[str, PlanResult | None]:
     """Describe the plan for a paper/release pair without executing anything."""
     if recipe_path:
@@ -294,7 +295,7 @@ def plan_case(
     scan = scan_repo(repo_path)
     claims = extract_claims(doc)
     if auto:
-        recipe = infer_recipe(doc, scan, name=Path(repo_path).name)
+        recipe = infer_recipe(doc, scan, name=Path(repo_path).name, data_root=data_root)
         return describe_plan(recipe), None
     result = autonomous_plan(doc, scan, claims, name=Path(repo_path).name, settings=settings)
     text = describe_plan(result.recipe)
@@ -319,6 +320,7 @@ def run_case(
     autonomous: bool = True,
     settings: Settings | None = None,
     recipe_dict: dict | None = None,
+    data_root: str = "",
 ) -> RunAssessment:
     """Acquire, plan, execute, audit, compare, and score one paper/release pair.
 
@@ -342,7 +344,7 @@ def run_case(
     doc: PaperDoc = load_paper(paper_path)
     scan: RepoScan = scan_repo(repo_path)
     claims = extract_claims(doc)
-    dataset_records = describe_datasets(doc, scan)
+    dataset_records, _, _, _ = resolve_dataset_plan(doc, scan, data_root)
 
     plan_result: PlanResult | None = None
     if recipe_dict:
@@ -359,7 +361,7 @@ def run_case(
         plan = describe_plan(recipe)
     elif autonomous and auto:
         # --auto forces the deterministic planner but stays autonomous (no --yes).
-        recipe = infer_recipe(doc, scan, name=Path(repo_path).name)
+        recipe = infer_recipe(doc, scan, name=Path(repo_path).name, data_root=data_root)
         plan = describe_plan(recipe)
     elif autonomous:
         plan_result = autonomous_plan(
@@ -372,7 +374,7 @@ def run_case(
         for warning in plan_result.warnings:
             plan += f"\n  warning   : {warning}"
     elif auto:
-        recipe = infer_recipe(doc, scan, name=Path(repo_path).name)
+        recipe = infer_recipe(doc, scan, name=Path(repo_path).name, data_root=data_root)
         plan = describe_plan(recipe)
         if not confirmed:
             raise PlanError(

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -24,6 +25,8 @@ __all__ = [
     "discover_dataset_sources",
     "data_steps",
     "describe_datasets",
+    "resolve_dataset_plan",
+    "filter_sources_for_user_data",
 ]
 
 # Only these hosts are accepted. A download command is generated from text the
@@ -352,6 +355,129 @@ def describe_datasets(
     return records
 
 
+def _source_coverage(source: DatasetSource) -> set[str]:
+    return set(source.covers) | {source.dataset}
+
+
+def _candidate_paths(root: Path) -> list[Path]:
+    """Shallow directory listing: dataset roots are not worth a full disk crawl."""
+    paths: list[Path] = []
+    for current, dirs, files in os.walk(root):
+        depth = Path(current).relative_to(root).parts
+        if len(depth) >= 3:
+            dirs[:] = []
+            continue
+        for name in dirs + files:
+            paths.append(Path(current) / name)
+    return paths
+
+
+def find_user_datasets(
+    root: Path, records: list[DatasetRecord], sources: list[DatasetSource]
+) -> dict[str, str]:
+    """Map dataset names to paths under a user-supplied data root."""
+    keys: dict[str, set[str]] = {}
+    for record in records:
+        keys[record.name] = {alias.lower() for alias in DATASET_SYNONYMS.get(record.name, ())}
+        keys[record.name].add(record.name.lower())
+    for source in sources:
+        for name in _source_coverage(source):
+            keys.setdefault(name, set()).update(
+                {source.expect.lower(), source.expect.lower().replace(".zip", "")}
+            )
+
+    found: dict[str, str] = {}
+    paths = _candidate_paths(root)
+    lowered = [(path, path.name.lower()) for path in paths]
+    for name, aliases in keys.items():
+        for path, lower_name in lowered:
+            if lower_name in aliases:
+                found[name] = str(path)
+                break
+    return found
+
+
+def apply_user_data_root(
+    records: list[DatasetRecord], root: Path, sources: list[DatasetSource]
+) -> tuple[list[DatasetRecord], dict[str, str]]:
+    """Mark datasets found in the user's root as explicitly provided."""
+    found = find_user_datasets(root, records, sources)
+    updated: list[DatasetRecord] = []
+    for record in records:
+        if record.name in found:
+            updated.append(
+                DatasetRecord(
+                    name=record.name,
+                    visibility="user_provided",
+                    reason="user-provided data root; no download attempted",
+                    dest=found[record.name],
+                    evidence=f"--data {root}",
+                )
+            )
+        else:
+            updated.append(record)
+    return updated, found
+
+
+def mark_cached_datasets(
+    records: list[DatasetRecord], sources: list[DatasetSource], repo_root: Path
+) -> tuple[list[DatasetRecord], dict[str, str]]:
+    """Mark already-downloaded archives so a later run does not refetch them."""
+    cached: dict[str, str] = {}
+    for source in sources:
+        path = repo_root / source.dest / source.expect
+        if not path.exists():
+            continue
+        for name in _source_coverage(source):
+            cached[name] = str(path)
+    updated: list[DatasetRecord] = []
+    for record in records:
+        if record.visibility == "public" and record.name in cached:
+            updated.append(
+                DatasetRecord(
+                    name=record.name,
+                    visibility=record.visibility,
+                    reason="verified cache present; download skipped",
+                    source=record.source,
+                    dest=record.dest,
+                    evidence=record.evidence,
+                )
+            )
+        else:
+            updated.append(record)
+    return updated, cached
+
+
+def filter_sources_for_user_data(
+    sources: list[DatasetSource], satisfied: dict[str, str]
+) -> list[DatasetSource]:
+    """Keep only archives that still cover at least one missing dataset."""
+    satisfied_names = {Path(path).name.lower() for path in satisfied.values()}
+    keep: list[DatasetSource] = []
+    for source in sources:
+        covered = _source_coverage(source)
+        if covered and covered.issubset(satisfied):
+            continue
+        if source.expect.lower() in satisfied_names:
+            continue
+        keep.append(source)
+    return keep
+
+
+def resolve_dataset_plan(
+    doc: PaperDoc, scan: RepoScan, data_root: str = ""
+) -> tuple[list[DatasetRecord], list[DatasetSource], dict[str, str], dict[str, str]]:
+    """Resolve dataset visibility, local matches, cache hits and downloads."""
+    sources = discover_dataset_sources(doc, scan)
+    records = describe_datasets(doc, scan, sources)
+    provided: dict[str, str] = {}
+    if data_root:
+        records, provided = apply_user_data_root(records, Path(data_root), sources)
+    records, cached = mark_cached_datasets(records, sources, Path(scan.root))
+    download = filter_sources_for_user_data(sources, {**cached, **provided})
+    return records, download, provided, cached
+
+
 def mark_download_results(records: list[DatasetRecord], commands: list) -> list[DatasetRecord]:
     """Annotate public datasets with whether their fetch command succeeded.
 
@@ -363,10 +489,29 @@ def mark_download_results(records: list[DatasetRecord], commands: list) -> list[
         c for c in commands
         if "b64decode" in (getattr(c, "cmd", "") or "")
     ]
-    failed = any(not getattr(c, "ok", False) for c in data_commands) if data_commands else False
+    failed_urls: set[str] = set()
+    for command in data_commands:
+        if getattr(command, "ok", False):
+            continue
+        match = re.search(r"b64decode\('([^']+)'\)", getattr(command, "cmd", "") or "")
+        if not match:
+            continue
+        try:
+            script = base64.b64decode(match.group(1)).decode("utf-8")
+        except Exception:  # noqa: BLE001 - a broken log must not break reporting
+            continue
+        url = re.search(r'"url"\s*:\s*"([^"]+)"', script)
+        if url:
+            failed_urls.add(url.group(1))
+    fallback_failure = bool(data_commands) and not failed_urls
     annotated: list[DatasetRecord] = []
     for record in records:
-        if record.visibility == "public" and failed:
+        failed = record.source in failed_urls if failed_urls else fallback_failure
+        if (
+            record.visibility == "public"
+            and "verified cache" not in record.reason
+            and failed
+        ):
             annotated.append(
                 DatasetRecord(
                     name=record.name,

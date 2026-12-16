@@ -64,8 +64,16 @@ class CommandResult:
         }
 
 
-def substitute(cmd: str, python_exe: str) -> str:
-    """Expand ``{python}`` and ``{pip}`` with the audited interpreter."""
+def substitute(cmd: str, python_exe: str, uv: str = "") -> str:
+    """Expand ``{python}`` and ``{pip}`` with the audited interpreter.
+
+    When ``uv`` is available, installs go through ``uv pip`` pointed at the
+    audited interpreter. Some sandboxes deny the ``O_EXCL`` file creation that
+    Python's ``tempfile`` uses, which breaks ``python -m pip`` before dependency
+    resolution starts; uv uses its own installer and is unaffected.
+    """
+    if uv and cmd.startswith("{pip} install"):
+        return f'"{uv}" pip install --python "{python_exe}"' + cmd[len("{pip} install") :]
     quoted = f'"{python_exe}"'
     return cmd.replace("{python}", quoted).replace("{pip}", f"{quoted} -m pip")
 
@@ -80,6 +88,8 @@ class Backend:
         self.artifacts = Path(artifacts)
         self._python = sys.executable
         self.prepared = False
+        self._use_uv = False
+        self._pythonpath = ""
 
     # -- interface -------------------------------------------------------- #
     def prepare(self) -> list[CommandResult]:
@@ -95,22 +105,60 @@ class Backend:
         return None
 
     # -- helpers ---------------------------------------------------------- #
+    @staticmethod
+    def _clean_env() -> dict[str, str]:
+        """Environment for child Python processes, free of host PYTHON* leakage.
+
+        An injected ``PYTHONPATH`` (editors, sandbox shims) makes a venv's
+        interpreter import the host's stdlib instead of its own, which breaks
+        pip with misleading temp-directory errors. Strip those variables for
+        every process the tool spawns.
+        """
+        env = os.environ.copy()
+        for key in ("PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTHONUSERBASE"):
+            env.pop(key, None)
+        return env
+
     def _base_env(self) -> dict[str, str]:
-        """Caches live inside the run directory.
+        """Caches and temporary files live inside the run directory.
 
         Two reasons: the analyst's home is often read-only to the sandbox, and a
-        shared cache makes "it worked yesterday" impossible to audit.
+        shared cache makes "it worked yesterday" impossible to audit. Sandboxes
+        also commonly deny writes to the system temp directory, which makes pip
+        fail before it can report a real dependency problem.
         """
+        run_dir = self.artifacts.parent
+        tmp = run_dir / ".paperrepro-tmp"
+        tmp.mkdir(parents=True, exist_ok=True)
+        # Share the uv download cache across runs under the same output root;
+        # otherwise every reproduction re-downloads large wheels after a flaky
+        # network hiccup.
+        cache_root = self.artifacts.parents[2] if len(self.artifacts.parents) > 2 else run_dir
+        uv_cache = cache_root / ".uv-cache"
+        uv_cache.mkdir(parents=True, exist_ok=True)
         return {
             "PYTHONUNBUFFERED": "1",
             "PYTHONIOENCODING": "utf-8",
             "HF_HUB_DISABLE_TELEMETRY": "1",
-            "HF_HOME": str(self.workdir / ".hf-cache"),
-            "HF_HUB_CACHE": str(self.workdir / ".hf-cache" / "hub"),
-            "TORCH_HOME": str(self.workdir / ".torch-cache"),
-            "MPLCONFIGDIR": str(self.workdir / ".mpl-cache"),
-            "TRANSFORMERS_CACHE": str(self.workdir / ".hf-cache" / "hub"),
+            "UV_CACHE_DIR": str(uv_cache),
+            "UV_LINK_MODE": "copy",
+            "HF_HOME": str(run_dir / ".hf-cache"),
+            "HF_HUB_CACHE": str(run_dir / ".hf-cache" / "hub"),
+            "TORCH_HOME": str(run_dir / ".torch-cache"),
+            "MPLCONFIGDIR": str(run_dir / ".mpl-cache"),
+            "TRANSFORMERS_CACHE": str(run_dir / ".hf-cache" / "hub"),
+            "TMPDIR": str(tmp),
+            "TEMP": str(tmp),
+            "TMP": str(tmp),
         }
+
+    def _process_env(self) -> dict[str, str]:
+        """Environment used for every child process the backend spawns."""
+        env = self._clean_env()
+        env.update(self._base_env())
+        if self._pythonpath:
+            env["PYTHONPATH"] = self._pythonpath
+        return env
 
     def _record(self, result: CommandResult, log_name: str) -> CommandResult:
         self.artifacts.mkdir(parents=True, exist_ok=True)
@@ -172,39 +220,70 @@ class LocalBackend(Backend):
     isolation = "venv"
 
     def prepare(self) -> list[CommandResult]:
-        venv_dir = self.workdir / ".paperrepro-venv"
+        # Keep the environment beside this run's artifacts, not inside the
+        # paper's repository. A stale venv in the checkout (often built by a
+        # different Python) would otherwise be reused silently.
+        venv_dir = self.artifacts.parent / ".paperrepro-venv"
         if not venv_dir.exists():
+            # A venv interpreter may be denied the sandbox's O_EXCL file
+            # creation, which breaks ensurepip inside that venv. When uv is
+            # available, create the interpreter without pip and let uv install
+            # into it from the outside. Otherwise keep the standard path.
+            uv = shutil.which("uv")
+            self._use_uv = bool(uv)
+            create_cmd = (
+                f'"{sys.executable}" -m venv --without-pip "{venv_dir}"'
+                if uv
+                else f'"{sys.executable}" -m venv "{venv_dir}"'
+            )
             result = self._spawn(
-                f'"{sys.executable}" -m venv "{venv_dir}"',
+                create_cmd,
                 self.workdir,
                 600,
-                os.environ.copy(),
+                self._process_env(),
             )
             self._record(result, "00-create-venv")
             if not result.ok:
                 # Some sandboxed hosts make ensurepip's temp-directory cleanup
                 # fail with WinError 5 after pip is already installed in the
                 # venv. A venv whose interpreter can still run pip is usable;
-                # only treat the creation as fatal when it is genuinely broken.
+                # with uv, a usable interpreter alone is enough.
                 probe_python = self._venv_python(venv_dir)
-                pip_ok = False
-                if Path(probe_python).exists():
-                    pip_probe = self._spawn(
-                        f'"{probe_python}" -m pip --version', self.workdir, 60, None
-                    )
-                    pip_ok = pip_probe.ok
-                if not pip_ok:
+                if not Path(probe_python).exists():
                     raise BackendError(f"could not create a virtualenv: {result.tail(400)}")
+                if not self._use_uv:
+                    pip_probe = self._spawn(
+                        f'"{probe_python}" -m pip --version', self.workdir, 60, self._process_env()
+                    )
+                    if not pip_probe.ok:
+                        raise BackendError(f"could not create a virtualenv: {result.tail(400)}")
                 note = (
-                    "[paperrepro] `python -m venv` exited non-zero but the venv "
-                    "interpreter and pip are usable; continuing.\n"
+                    "[paperrepro] virtualenv creation exited non-zero but the "
+                    "interpreter is usable; continuing.\n"
                 )
                 log = self.artifacts / "00-create-venv.log"
                 if log.exists():
                     log.write_text(note + log.read_text(encoding="utf-8"), encoding="utf-8")
-        self._python = self._venv_python(venv_dir)
-        if not Path(self._python).exists():
-            raise BackendError(f"virtualenv has no interpreter at {self._python}")
+        venv_python = self._venv_python(venv_dir)
+        if not Path(venv_python).exists():
+            raise BackendError(f"virtualenv has no interpreter at {venv_python}")
+        # Some machines let a venv be created but block that copied python.exe
+        # from writing into the paper's checkout. Keep the isolated packages,
+        # but execute with the host interpreter that owns the same stdlib.
+        probe = self.workdir / ".paperrepro-write-probe"
+        script = (
+            "from pathlib import Path; "
+            f"p = Path({probe.as_posix()!r}); "
+            "p.unlink(missing_ok=True); p.write_text('ok'); p.unlink()"
+        )
+        write_probe = self._spawn(
+            f'"{venv_python}" -c "{script}"', self.workdir, 60, self._process_env()
+        )
+        if write_probe.ok:
+            self._python = venv_python
+        else:
+            self._python = sys.executable
+            self._pythonpath = str(self._venv_site_packages(venv_dir))
         self.prepared = True
         return []
 
@@ -214,12 +293,23 @@ class LocalBackend(Backend):
             return str(venv_dir / "Scripts" / "python.exe")
         return str(venv_dir / "bin" / "python")
 
+    @staticmethod
+    def _venv_site_packages(venv_dir: Path) -> str:
+        if os.name == "nt":
+            return str(venv_dir / "Lib" / "site-packages")
+        candidates = sorted((venv_dir / "lib").glob("python*/site-packages"))
+        return str(candidates[0]) if candidates else str(venv_dir / "lib" / "site-packages")
+
     def run(self, cmd: str, timeout_s: int, log_name: str, env: dict[str, str] | None = None) -> CommandResult:
-        merged = os.environ.copy()
-        merged.update(self._base_env())
+        merged = self._process_env()
         if env:
             merged.update(env)
-        result = self._spawn(substitute(cmd, self._python), self.workdir, timeout_s, merged)
+        result = self._spawn(
+            substitute(cmd, self._python, uv=shutil.which("uv") if self._use_uv else ""),
+            self.workdir,
+            timeout_s,
+            merged,
+        )
         return self._record(result, log_name)
 
 
@@ -246,7 +336,7 @@ class CondaBackend(Backend):
                 f'"{conda}" create -p "{env_dir}" "python={self.recipe.python}" -y',
                 self.workdir,
                 1800,
-                os.environ.copy(),
+                self._process_env(),
             )
             self._record(result, "00-create-conda-env")
             if not result.ok:
@@ -258,11 +348,15 @@ class CondaBackend(Backend):
         return []
 
     def run(self, cmd: str, timeout_s: int, log_name: str, env: dict[str, str] | None = None) -> CommandResult:
-        merged = os.environ.copy()
-        merged.update(self._base_env())
+        merged = self._process_env()
         if env:
             merged.update(env)
-        result = self._spawn(substitute(cmd, self._python), self.workdir, timeout_s, merged)
+        result = self._spawn(
+            substitute(cmd, self._python),
+            self.workdir,
+            timeout_s,
+            merged,
+        )
         return self._record(result, log_name)
 
 

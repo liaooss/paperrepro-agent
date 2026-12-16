@@ -5,13 +5,20 @@ engine, but the *failure* path can - and it is the one a user hits first, so it
 must produce an actionable message rather than a traceback.
 """
 
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
 import helpers
-from paperrepro.execute.backends import BackendError, DockerBackend, LocalBackend, get_backend
+from paperrepro.execute.backends import (
+    BackendError,
+    DockerBackend,
+    LocalBackend,
+    get_backend,
+    substitute,
+)
 from paperrepro.execute.recipe import Recipe
 from paperrepro.execute.runner import execute_recipe
 
@@ -87,7 +94,7 @@ class TestLocalVenvEnsurepipQuirk(unittest.TestCase):
         interpreter = Path(backend._venv_python(venv_dir))
 
         def fake_spawn(cmd, cwd, timeout_s, env):
-            if "-m pip --version" in cmd:
+            if "-m pip --version" in cmd or "p.write_text('ok')" in cmd:
                 return mock.Mock(ok=True)
             # Simulate the venv command leaving a usable interpreter behind.
             interpreter.parent.mkdir(parents=True, exist_ok=True)
@@ -109,12 +116,84 @@ class TestLocalVenvEnsurepipQuirk(unittest.TestCase):
                 return mock.Mock(ok=False)
             return self._failed_result()
 
-        with mock.patch.object(backend, "_spawn", side_effect=fake_spawn), mock.patch.object(
-            backend, "_record"
-        ):
+        with mock.patch("shutil.which", return_value=None), mock.patch.object(
+            backend, "_spawn", side_effect=fake_spawn
+        ), mock.patch.object(backend, "_record"):
             with self.assertRaises(BackendError) as ctx:
                 backend.prepare()
         self.assertIn("could not create a virtualenv", str(ctx.exception))
+
+    def test_venv_lives_next_to_artifacts_not_in_repository(self):
+        out = self.work / "run"
+        artifacts = out / "artifacts"
+        backend = LocalBackend(self.work, _recipe(), artifacts)
+        expected = Path(backend._venv_python(out / ".paperrepro-venv"))
+
+        def fake_spawn(cmd, cwd, timeout_s, env):
+            expected.parent.mkdir(parents=True, exist_ok=True)
+            expected.touch()
+            return mock.Mock(ok=True)
+
+        with mock.patch.object(backend, "_spawn", side_effect=fake_spawn), mock.patch.object(
+            backend, "_record"
+        ):
+            backend.prepare()
+        self.assertEqual(backend.python_exe(), str(expected))
+        self.assertFalse((self.work / ".paperrepro-venv").exists())
+
+    def test_blocked_venv_interpreter_falls_back_to_host_python(self):
+        backend = self._backend()
+        venv_dir = self.work / ".paperrepro-venv"
+        interpreter = Path(backend._venv_python(venv_dir))
+
+        def fake_spawn(cmd, cwd, timeout_s, env):
+            if "p.write_text('ok')" in cmd:
+                return mock.Mock(ok=False)
+            interpreter.parent.mkdir(parents=True, exist_ok=True)
+            interpreter.touch()
+            return mock.Mock(ok=True)
+
+        with mock.patch.object(backend, "_spawn", side_effect=fake_spawn), mock.patch.object(
+            backend, "_record"
+        ):
+            backend.prepare()
+        self.assertEqual(backend.python_exe(), sys.executable)
+        self.assertEqual(
+            backend._process_env()["PYTHONPATH"],
+            str(backend._venv_site_packages(venv_dir)),
+        )
+
+    def test_child_processes_get_run_local_temp_directory(self):
+        backend = self._backend()
+        tmp = self.work / ".paperrepro-tmp"
+        env = backend._base_env()
+        for key in ("TMPDIR", "TEMP", "TMP"):
+            self.assertEqual(env[key], str(tmp))
+        self.assertTrue(tmp.is_dir())
+
+    def test_caches_live_in_run_directory_not_repository(self):
+        out = self.work / "nested-run"
+        backend = LocalBackend(self.work / "repo", _recipe(), out / "artifacts")
+        env = backend._base_env()
+        self.assertEqual(env["MPLCONFIGDIR"], str(out / ".mpl-cache"))
+        self.assertEqual(env["HF_HOME"], str(out / ".hf-cache"))
+        self.assertEqual(env["TORCH_HOME"], str(out / ".torch-cache"))
+        self.assertTrue(env["UV_CACHE_DIR"].endswith(".uv-cache"))
+        self.assertTrue(Path(env["UV_CACHE_DIR"]).is_dir())
+        self.assertEqual(env["UV_LINK_MODE"], "copy")
+
+
+class TestUvFallback(unittest.TestCase):
+    def test_pip_install_uses_uv_when_available(self):
+        cmd = substitute('{pip} install -r requirements.txt', r"C:\venv\python.exe", uv="uv")
+        self.assertEqual(
+            cmd,
+            '"uv" pip install --python "C:\\venv\\python.exe" -r requirements.txt',
+        )
+
+    def test_pip_install_falls_back_to_audited_python(self):
+        cmd = substitute("{pip} install numpy", r"C:\venv\python.exe")
+        self.assertEqual(cmd, '"C:\\venv\\python.exe" -m pip install numpy')
 
 
 class TestRunnerReportsBackendFailure(unittest.TestCase):

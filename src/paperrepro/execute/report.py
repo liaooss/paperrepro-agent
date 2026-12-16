@@ -79,6 +79,7 @@ def render_run_markdown(assessment: "RunAssessment") -> str:
     if dataset_records:
         _VISIBILITY_LABEL = {
             "public": "public (downloaded)",
+            "user_provided": "user-provided",
             "non_public": "non-public dataset",
             "unknown": "not determined",
         }
@@ -90,7 +91,11 @@ def render_run_markdown(assessment: "RunAssessment") -> str:
             vis = _VISIBILITY_LABEL.get(record.visibility, record.visibility)
             if "download failed" in record.reason:
                 vis = "public (download failed)"
-            if record.visibility == "public" and record.source and "download failed" not in record.reason:
+            elif "verified cache" in record.reason:
+                vis = "public (cached)"
+            if record.visibility == "user_provided":
+                detail = f"`{_cell(record.dest)}` — {_cell(record.reason)}"
+            elif record.visibility == "public" and record.source and "download failed" not in record.reason:
                 detail = f"{record.source} → `{_cell(record.dest)}`"
             else:
                 detail = _cell(record.reason)

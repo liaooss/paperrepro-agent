@@ -22,6 +22,7 @@ from paperrepro.execute.datasets import (
     data_steps,
     describe_datasets,
     discover_dataset_sources,
+    resolve_dataset_plan,
 )
 from paperrepro.ingest.repo import scan_repo
 from paperrepro.models import PaperDoc
@@ -125,6 +126,54 @@ class TestVisibility(unittest.TestCase):
             helpers.cleanup(repo)
         by_name = {r.name: r for r in records}
         self.assertEqual(by_name["imagenet"].visibility, "non_public")
+
+
+class TestDataRoot(unittest.TestCase):
+    def test_user_root_skips_matching_download(self):
+        doc = _paper("We evaluate on CIFAR-10.")
+        repo = helpers.make_repo({"README.md": "# Repo\n"})
+        try:
+            with tempfile.TemporaryDirectory() as root:
+                (Path(root) / "cifar-10-batches-py").mkdir()
+                records, sources, provided, _ = resolve_dataset_plan(
+                    doc, scan_repo(str(repo)), root
+                )
+        finally:
+            helpers.cleanup(repo)
+        self.assertEqual(records[0].visibility, "user_provided")
+        self.assertIn("cifar10", provided)
+        self.assertEqual(sources, [])
+
+    def test_missing_dataset_is_downloaded_from_public_source(self):
+        doc = _paper("We evaluate on CIFAR-10 and SST-2.")
+        repo = helpers.make_repo({"README.md": "# Repo\n"})
+        try:
+            with tempfile.TemporaryDirectory() as root:
+                (Path(root) / "cifar-10-batches-py").mkdir()
+                records, sources, provided, _ = resolve_dataset_plan(
+                    doc, scan_repo(str(repo)), root
+                )
+        finally:
+            helpers.cleanup(repo)
+        by_name = {record.name: record for record in records}
+        self.assertEqual(by_name["cifar10"].visibility, "user_provided")
+        self.assertEqual(by_name["sst2"].visibility, "public")
+        self.assertEqual({source.dataset for source in sources}, {"sst2"})
+        self.assertEqual(set(provided), {"cifar10"})
+
+    def test_verified_cache_is_reused_without_download(self):
+        doc = _paper("We evaluate on SST-2.")
+        repo = helpers.make_repo({
+            "README.md": "# Repo\n",
+            "data/SST-2/dev.tsv": "sentence\tlabel\n",
+        })
+        try:
+            records, sources, _, cached = resolve_dataset_plan(doc, scan_repo(str(repo)))
+        finally:
+            helpers.cleanup(repo)
+        self.assertEqual(records[0].reason, "verified cache present; download skipped")
+        self.assertIn("sst2", cached)
+        self.assertEqual(sources, [])
 
 
 class TestGeneratedCommand(unittest.TestCase):

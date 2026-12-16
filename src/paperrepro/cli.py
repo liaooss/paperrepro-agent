@@ -109,6 +109,11 @@ def build_parser() -> argparse.ArgumentParser:
     rp = sub.add_parser("run", help="execute a recipe and compare measured numbers with the paper")
     rp.add_argument("paper", help="paper file or URL (arXiv abs/ar5iv/PDF)")
     rp.add_argument("--repo", required=True, help="local checkout or git URL of the release")
+    rp.add_argument(
+        "--data",
+        default="",
+        help="dataset root directory, or 'no' to download public datasets automatically",
+    )
     rp.add_argument("--recipe", default="", help="optional reviewed recipe; omitted plans are generated automatically")
     rp.add_argument("--auto", action="store_true", help="force deterministic planning (no LLM proposal)")
     rp.add_argument("--yes", action="store_true", help="accepted for compatibility; planning is automatic")
@@ -190,6 +195,17 @@ def cmd_rules(_args: argparse.Namespace) -> int:
 
 def cmd_run(args: argparse.Namespace) -> int:
     settings = Settings.from_env()
+    data_arg = (args.data or "").strip()
+    if data_arg.lower() == "no":
+        data_root = ""
+    elif data_arg:
+        data_path = Path(data_arg)
+        if not data_path.is_dir():
+            print(f"error: --data must be 'no' or an existing directory: {data_arg}", file=sys.stderr)
+            return 1
+        data_root = str(data_path.resolve())
+    else:
+        data_root = ""
     # --manual restores the reviewed-plan gate; otherwise planning is automatic.
     if args.manual and not args.recipe and not args.auto:
         print("error: --manual requires --recipe FILE, or --auto with --yes", file=sys.stderr)
@@ -206,6 +222,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                 recipe_path=args.recipe or None,
                 auto=args.auto,
                 settings=settings,
+                data_root=data_root,
             )
             print(text)
             return 0
@@ -225,6 +242,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                 domain=args.domain,
                 autonomous=not args.manual,
                 settings=settings,
+                data_root=data_root,
                 max_repairs=settings.autonomy_max_repairs if not args.manual else MAX_ATTEMPTS,
                 **kwargs,
             )
@@ -242,6 +260,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                     "domain": args.domain,
                     "recipe": args.recipe,
                     "auto": args.auto,
+                    "data": data_root,
                 },
             )
 

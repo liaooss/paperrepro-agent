@@ -1,6 +1,8 @@
 """Planning: inferring a runnable recipe from a repository."""
 
+import tempfile
 import unittest
+from pathlib import Path
 
 import helpers
 from paperrepro.ingest.paper import load_paper
@@ -35,6 +37,115 @@ class TestInference(unittest.TestCase):
             self.assertIn("install -e .", recipe.install[0])
         finally:
             helpers.cleanup(repo)
+
+    def test_nested_manifest_does_not_trigger_editable_install(self):
+        """A vendored demo's pyproject is not the release's own manifest."""
+        repo = self._repo({
+            "README.md": "# demo\n```bash\npython main.py\n```\n",
+            "main.py": "if __name__ == '__main__':\n    pass\n",
+            "models/demo/pyproject.toml": "[project]\nname = 'demo'\n",
+        })
+        try:
+            doc = load_paper(helpers._write_paper(PAPER))
+            recipe = infer_recipe(doc, scan_repo(repo))
+            self.assertEqual(recipe.install, [])
+            self.assertIn("only in a subdirectory", recipe.notes)
+        finally:
+            helpers.cleanup(repo)
+
+    def test_readme_checkpoint_downloads_become_data_steps(self):
+        repo = self._repo({
+            "README.md": """# demo
+```bash
+python main.py
+huggingface-cli download org/model --include "best_model/model.pth" --local-dir .
+HF_ENDPOINT=https://hf-mirror.com \\
+hf download org/model --include "best_model/model.pth" --local-dir .
+```
+""",
+            "main.py": "if __name__ == '__main__':\n    pass\n",
+        })
+        try:
+            doc = load_paper(helpers._write_paper(PAPER))
+            recipe = infer_recipe(doc, scan_repo(repo))
+            downloads = [cmd for cmd in recipe.data if "huggingface_hub.cli" in cmd]
+            self.assertEqual(len(downloads), 1)
+            self.assertIn('org/model --include "model.pth" --local-dir best_model', downloads[0])
+            self.assertIn("checkpoint download(s)", recipe.notes)
+        finally:
+            helpers.cleanup(repo)
+
+    def test_checkpoint_downloads_follow_default_mode(self):
+        repo = self._repo({
+            "README.md": """# demo
+```bash
+python main.py
+huggingface-cli download org/model --include "best_model/model_uni.pth" --local-dir .
+huggingface-cli download org/model --include "best_model/model_multi.pth" --local-dir .
+```
+""",
+            "main.py": (
+                "import argparse\n"
+                "p = argparse.ArgumentParser()\n"
+                "p.add_argument('--mode', default='uni', choices=['uni', 'multi'])\n"
+                "if __name__ == '__main__':\n    pass\n"
+            ),
+        })
+        try:
+            doc = load_paper(helpers._write_paper(PAPER))
+            recipe = infer_recipe(doc, scan_repo(repo))
+            downloads = [cmd for cmd in recipe.data if "huggingface_hub" in cmd]
+            self.assertEqual(len(downloads), 1)
+            self.assertIn('model_uni.pth', downloads[0])
+        finally:
+            helpers.cleanup(repo)
+
+    def test_existing_checkpoint_is_not_redownloaded(self):
+        repo = self._repo({
+            "README.md": '# demo\n```bash\npython main.py\nhuggingface-cli download org/model --include "best_model/model.pth" --local-dir .\n```\n',
+            "main.py": "if __name__ == '__main__':\n    pass\n",
+            "best_model/model.pth": "already present",
+        })
+        try:
+            doc = load_paper(helpers._write_paper(PAPER))
+            recipe = infer_recipe(doc, scan_repo(repo))
+            self.assertFalse(any("huggingface_hub" in cmd for cmd in recipe.data))
+        finally:
+            helpers.cleanup(repo)
+
+    def test_readme_beats_deep_demo_entry_point(self):
+        """A README command wins over a benchmark.py buried in bundled demos."""
+        repo = self._repo({
+            "README.md": "# demo\n```bash\npython main.py\n```\n",
+            "pyproject.toml": "[project]\nname = 'x'\n",
+            "main.py": "if __name__ == '__main__':\n    pass\n",
+            "models/demo/nested/benchmark.py": "if __name__ == '__main__':\n    pass\n",
+        })
+        try:
+            doc = load_paper(helpers._write_paper(PAPER))
+            recipe = infer_recipe(doc, scan_repo(repo))
+            self.assertEqual(recipe.eval_cmd, "{python} main.py")
+            self.assertIn("chosen from README", recipe.notes)
+        finally:
+            helpers.cleanup(repo)
+
+    def test_user_data_root_removes_matching_download_step(self):
+        paper = "# A Paper\n\n## 4 Experiments\n\nWe evaluate on CIFAR-10 and report accuracy.\n"
+        repo = self._repo({
+            "README.md": "# demo\n```bash\npython main.py\n```\n",
+            "main.py": "if __name__ == '__main__':\n    pass\n",
+        })
+        try:
+            with tempfile.TemporaryDirectory() as root:
+                (Path(root) / "cifar-10-batches-py").mkdir()
+                doc = load_paper(helpers._write_paper(paper))
+                with_root = infer_recipe(doc, scan_repo(repo), data_root=root)
+                without_root = infer_recipe(doc, scan_repo(repo))
+        finally:
+            helpers.cleanup(repo)
+        self.assertFalse(any("b64decode" in cmd for cmd in with_root.data))
+        self.assertTrue(any("b64decode" in cmd for cmd in without_root.data))
+        self.assertIn("taken from user data root", with_root.notes)
 
     def test_setup_lines_are_rejected(self):
         repo = self._repo(

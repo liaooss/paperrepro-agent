@@ -2,6 +2,7 @@
 
 import io
 import json
+import os
 import tarfile
 import tempfile
 import unittest
@@ -9,9 +10,25 @@ from pathlib import Path
 from unittest import mock
 
 import helpers
+from paperrepro.execute.backends import Backend
 from paperrepro.execute.case import _safe_extract, fetch_paper, run_case
 from paperrepro.execute.recipe import Recipe
 from paperrepro.execute.runner import RunResult, classify_failure, execute_recipe
+
+
+class TestBackendEnvironment(unittest.TestCase):
+    def test_clean_env_strips_host_python_leakage(self):
+        leaked = {
+            "PYTHONPATH": r"E:\host\shim",
+            "PYTHONHOME": r"E:\host\python",
+            "PYTHONSTARTUP": r"E:\host\startup.py",
+            "PYTHONUSERBASE": r"E:\host\userbase",
+        }
+        with mock.patch.dict("os.environ", leaked):
+            env = Backend._clean_env()
+        for key in leaked:
+            self.assertNotIn(key, env)
+        self.assertEqual(env.get("PYTHONUNBUFFERED"), os.environ.get("PYTHONUNBUFFERED"))
 
 
 class TestClassification(unittest.TestCase):
