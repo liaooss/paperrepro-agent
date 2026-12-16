@@ -39,9 +39,15 @@ FAILURE_KINDS: dict[str, list[str]] = {
         r"HTTP Error 404",
         r"HTTP Error 403",
         r"Dataset .{0,40}not found",
-        r"PermissionError",
         r"AccessDenied",
+    ],
+    # A local file/directory permission error is NOT missing data: the asset is
+    # present, the process simply cannot write/read it. Keeping it separate
+    # avoids mislabelling a fixable environment problem as BLOCKED/DATA_UNAVAILABLE.
+    "PERMISSION_DENIED": [
+        r"PermissionError",
         r"Permission denied",
+        r"Errno 13",
     ],
     "OOM": [r"CUDA out of memory", r"OutOfMemoryError", r"DefaultCPUAllocator", r"Killed"],
     "NETWORK": [

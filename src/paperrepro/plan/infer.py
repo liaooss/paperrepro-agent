@@ -293,14 +293,23 @@ def _candidate_commands(scan: RepoScan) -> list[tuple[str, str, str]]:
     return sorted(found, key=rank)
 
 
-def _dominant_metric(doc: PaperDoc) -> str:
+def _metric_candidates(doc: PaperDoc) -> list[tuple[str, int]]:
+    """Paper-side metric names ranked by how often they appear in claims.
+
+    Ranking is deliberately exposed (not just the winner) so a human can spot a
+    suspicious selection - e.g. an auxiliary metric that happens to be named in
+    more table rows than the paper's headline number.
+    """
     claims = extract_claims(doc)
     if not claims:
-        return ""
+        return []
     counts = Counter(claim.metric for claim in claims if claim.role == "paper")
-    if not counts:
-        return ""
-    return counts.most_common(1)[0][0]
+    return counts.most_common()
+
+
+def _dominant_metric(doc: PaperDoc) -> str:
+    candidates = _metric_candidates(doc)
+    return candidates[0][0] if candidates else ""
 
 
 def infer_recipe(
@@ -326,9 +335,17 @@ def infer_recipe(
         )
     notes.append(f"eval: `{target}` chosen from {source}")
 
-    metric = _dominant_metric(doc)
-    if metric:
-        notes.append(f"metric: '{metric}' is the most frequent metric in the paper")
+    candidates = _metric_candidates(doc)
+    if candidates:
+        metric = candidates[0][0]
+        # Show the ranked candidates with counts so a reviewer can tell whether
+        # the winner is dominant or an artefact of table frequency. Flag a close
+        # race explicitly instead of presenting a single choice as certain.
+        ranking = ", ".join(f"{name}={count}" for name, count in candidates[:5])
+        note = f"metric: '{metric}' is the most frequent metric in the paper (candidates: {ranking}"
+        if len(candidates) > 1 and candidates[0][1] == candidates[1][1]:
+            note += "; top two are tied - review before trusting this metric"
+        notes.append(note + ")")
     else:
         metric = "accuracy"
         notes.append("metric: no claim extracted from the paper; defaulting to accuracy")

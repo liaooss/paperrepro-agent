@@ -74,6 +74,7 @@ _STRATEGIES: dict[str, str] = {
     "ENV_CONFLICT": "unpin",
     "MISSING_WEIGHTS": "review_weights",
     "DATA_UNAVAILABLE": "review_data",
+    "PERMISSION_DENIED": "review_permissions",
     "OOM": "review_resources",
     "NETWORK": "review_network",
     "COMMAND_FAILED": "manual_review",

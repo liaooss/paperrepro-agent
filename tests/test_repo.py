@@ -1,8 +1,11 @@
 """Repository scanning."""
 
+import tempfile
 import unittest
+from pathlib import Path
 
 import helpers
+
 from paperrepro.ingest.repo import scan_repo
 
 
@@ -86,6 +89,55 @@ class TestSyntheticRepo(unittest.TestCase):
     def test_missing_repo_raises(self):
         with self.assertRaises(NotADirectoryError):
             scan_repo("does/not/exist")
+
+
+class TestScanBudget(unittest.TestCase):
+    def test_dataset_directory_is_not_read_into_scan(self):
+        # A committed dataset directory with thousands of rows must not be
+        # scanned as source evidence: doing so consumes the whole file budget
+        # before the real code is reached (the TimeRCD slow-scan case).
+        files = {
+            "main.py": "import torch\nprint('accuracy: 0.9')\n",
+            "README.md": "# demo\npip install -r requirements.txt\n",
+            "requirements.txt": "torch\n",
+        }
+        for i in range(20):
+            files[f"datasets/part_{i}.csv"] = "value,label\n" + "0.1,1\n" * 50
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            for rel, content in files.items():
+                target = repo / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(content, encoding="utf-8")
+            from paperrepro.ingest.repo import scan_repo
+
+            scan = scan_repo(repo)
+            paths = {f.path for f in scan.files}
+            self.assertIn("main.py", paths)
+            self.assertFalse(any(p.startswith("datasets/") for p in paths))
+
+    def test_noncode_files_have_separate_budget(self):
+        # Thousands of small non-code files must not starve source files of
+        # the main budget; non-code reads are capped independently.
+        files = {
+            "train.py": "print('accuracy: 0.9')\n",
+            "README.md": "# demo\n",
+        }
+        for i in range(30):
+            files[f"notes_{i}.txt"] = "note " * 20
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            for name, text in files.items():
+                (work / name).write_text(text, encoding="utf-8")
+            from paperrepro.config import Settings
+            from paperrepro.ingest.repo import scan_repo
+
+            scan = scan_repo(work, Settings(max_noncode_files=5))
+            paths = {f.path for f in scan.files}
+            self.assertIn("train.py", paths)
+            self.assertIn("README.md", paths)
+            noncode = [p for p in paths if p.endswith(".txt")]
+            self.assertLessEqual(len(noncode), 5)
 
 
 if __name__ == "__main__":

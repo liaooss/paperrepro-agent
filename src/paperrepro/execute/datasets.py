@@ -145,8 +145,33 @@ def _host_allowed(url: str) -> bool:
     return any(host == h or host.endswith("." + h) for h in _ALLOWED_HOSTS)
 
 
+# Path fragments that mark bundled third-party demos/tutorials rather than the
+# release's own experiments. A dataset named only inside these files is not
+# evidence that the paper used it (e.g. MNIST in a vendored SageMaker example).
+_VENDORED_EVIDENCE_PARTS = (
+    "/examples/",
+    "/tutorial/",
+    "/tutorials/",
+    "/services/",
+    "/demo/",
+    "/demos/",
+)
+
+
+def _is_vendored_ref(ref: str) -> bool:
+    """True when an evidence ref points into a bundled example/tutorial tree."""
+    normalized = "/" + ref.replace("\\", "/").lstrip("/")
+    return any(part in normalized for part in _VENDORED_EVIDENCE_PARTS)
+
+
 def _mentioned(doc: PaperDoc, scan: RepoScan) -> dict[str, str]:
-    """Canonical dataset -> evidence string, from paper text and repository."""
+    """Canonical dataset -> evidence string, from paper text and repository.
+
+    A dataset counts as repo evidence only when cited by the release's own
+    code/docs. Mentions confined to vendored example or tutorial notebooks are
+    ignored: they routinely name unrelated toy datasets and would otherwise
+    trigger spurious downloads (issue: mnist from a bundled SageMaker demo).
+    """
     found: dict[str, str] = {}
     for dataset, aliases in DATASET_SYNONYMS.items():
         for alias in aliases:
@@ -155,7 +180,9 @@ def _mentioned(doc: PaperDoc, scan: RepoScan) -> dict[str, str]:
                 found.setdefault(dataset, "paper text")
                 break
         if dataset not in found and dataset in scan.dataset_refs:
-            found[dataset] = scan.dataset_refs[dataset][0]
+            own_refs = [r for r in scan.dataset_refs[dataset] if not _is_vendored_ref(r)]
+            if own_refs:
+                found[dataset] = own_refs[0]
     return found
 
 

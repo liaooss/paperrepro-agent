@@ -11,7 +11,7 @@ paperrepro run https://arxiv.org/abs/2010.01412 \
   --repo https://github.com/google-research/sam
 ```
 
-当前版本 **0.16.0**，387 个测试通过，CI 正常。
+当前版本 **0.17.0**，394 个测试通过，CI 正常。
 
 ---
 
@@ -87,11 +87,23 @@ pip install -e .
 
 ## 快速开始
 
-一次完整执行：
+### 启动方式（二选一）
+
+根据数据集是否已经下载好，选择下面其中一条命令执行：
+
+**没下载数据集**（让工具自动获取公开数据集）：
 
 ```bash
-paperrepro run <论文地址或文件> --repo <代码地址或本地目录>
+paperrepro run 论文地址 --repo 代码地址 --data no --auto
 ```
+
+**下载了数据集**（把已有的数据集目录交给工具）：
+
+```bash
+paperrepro run 论文地址 --repo 代码地址 --data 数据集地址 --auto
+```
+
+其中 `论文地址` 可以是 arXiv 链接或本地论文文件，`代码地址` 可以是 GitHub 仓库链接或本地目录，`数据集地址` 是你已下载数据集的根目录。
 
 典型输出：
 
@@ -141,13 +153,7 @@ paperrepro run paper.pdf --repo ./code --orchestrated --task-store .paperrepro-t
 
 ### 数据来源
 
-```bash
-# 没有现成数据：工具按论文/代码中的证据下载公开数据集
-paperrepro run paper.pdf --repo ./code --data no --auto
-
-# 已经下载好：给一个数据集根目录；工具会匹配其中的数据集并跳过对应下载
-paperrepro run paper.pdf --repo ./code --data E:\datasets --auto
-```
+启动命令见上方 [启动方式（二选一）](#启动方式二选一)：`--data no` 让工具按论文/代码中的证据下载公开数据集，`--data <目录>` 把你已有的数据集根目录交给工具。
 
 `--data <目录>` 会在该目录及浅层子目录中匹配论文和代码提到的数据集。若只提供了一部分，缺失且有公开来源的数据集仍会下载，并在计划备注和报告的 Datasets 表中说明。已有 `MANIFEST` 且文件齐全的缓存会被复用，报告中标为 `public (cached)`；用户提供的数据标为 `user-provided`；需申请或登录的数据集标为 `non-public dataset`。
 
@@ -226,7 +232,7 @@ Web 界面的 `/api/queue` 同样支持省略 recipe 的提交，仅绑定本地
 
 当前覆盖 10 类参数：学习率、batch size、epoch 数、weight decay、dropout、优化器、输入尺寸、F1 平均方式（macro/micro）、数据划分、逐通道归一化均值。不一致并不直接指向论文错误，也可能是文档过期或对应同一仓库中的另一组实验。
 
-失败原因同样分类记录：`ENV_CONFLICT`、`MISSING_WEIGHTS`、`DATA_UNAVAILABLE`、`OOM`、`NETWORK`、`TIMEOUT`、`NO_METRIC_PARSED`、`COMMAND_FAILED`、`BACKEND_UNAVAILABLE`。每类对应不同的处理方式，报告会引用支持该判断的日志行。
+失败原因同样分类记录：`ENV_CONFLICT`、`MISSING_WEIGHTS`、`DATA_UNAVAILABLE`、`PERMISSION_DENIED`、`OOM`、`NETWORK`、`TIMEOUT`、`NO_METRIC_PARSED`、`COMMAND_FAILED`、`BACKEND_UNAVAILABLE`。每类对应不同的处理方式，报告会引用支持该判断的日志行。其中 `PERMISSION_DENIED`（本地文件/目录只读或被占用）与 `DATA_UNAVAILABLE`（数据确实缺失或被作者限制）分开：前者是可修复的环境问题，不会被误判为 `BLOCKED`。
 
 ## 案例
 

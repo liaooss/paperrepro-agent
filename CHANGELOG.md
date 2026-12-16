@@ -4,6 +4,33 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.0] - 2026-12-16
+
+Three reliability fixes found while reproducing Time-RCD on a large, restricted
+host.
+
+### Changed
+
+- Repository scanning skips data/output trees (`datasets`, `data`, `logs`,
+  `wandb`, ...) and caps non-code files separately from source files, so a
+  committed dataset no longer consumes the scan budget or makes a large repo
+  take minutes to scan. Checkpoint/weight directories are still scanned so a
+  referenced weight on disk is not reported as missing.
+- Failure taxonomy splits `PERMISSION_DENIED` (a local file/directory is
+  read-only or locked) out of `DATA_UNAVAILABLE`. A write-permission error is a
+  fixable environment problem, not an author-only blocker, so it no longer
+  produces a `BLOCKED` verdict.
+- Inferred recipes now disclose ranked metric candidates with counts in the
+  plan notes and flag a tie at the top, instead of presenting a single
+  "most frequent" metric as certain.
+- Dataset mentions confined to bundled example/tutorial notebooks no longer
+  name datasets the release actually uses, preventing spurious downloads
+  (e.g. MNIST in a vendored SageMaker demo).
+
+### Added
+
+- `PAPERREPRO_MAX_NONCODE_FILES` config knobs the non-code scan budget.
+
 ## [0.16.0] - 2026-12-16
 
 Dataset ownership is now explicit, and the execution engine is more resilient

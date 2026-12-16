@@ -33,6 +33,25 @@ def _paper(text: str) -> PaperDoc:
 
 
 class TestDiscovery(unittest.TestCase):
+    def test_vendored_example_notebook_does_not_name_a_dataset(self):
+        # MNIST named only in a bundled SageMaker demo must not trigger a
+        # spurious download for an unrelated time-series paper.
+        doc = _paper("We study time-series anomaly detection on TSB-AD.")
+        repo = helpers.make_repo({
+            "README.md": "# Repo\n",
+            "eval.py": "if __name__ == '__main__':\n    pass\n",
+            "models/vendor/services/examples/demo.ipynb": (
+                '{"cells":[{"source":["use mnist for this demo"]}]}'
+            ),
+        })
+        try:
+            scan = scan_repo(str(repo))
+            sources = discover_dataset_sources(doc, scan)
+            names = {s.dataset for s in sources}
+            self.assertNotIn("mnist", names)
+        finally:
+            helpers.cleanup(repo)
+
     def test_known_source_only_for_named_dataset(self):
         doc = _paper("We evaluate on CIFAR-10 and report accuracy.")
         repo = helpers.make_repo({"README.md": "# Repo\n"})

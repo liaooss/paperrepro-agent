@@ -64,6 +64,7 @@ _FAILURE_CAP = {
     "ENV_CONFLICT": 2.5,
     "MISSING_WEIGHTS": 1.0,
     "DATA_UNAVAILABLE": 1.0,
+    "PERMISSION_DENIED": 2.0,
     "OOM": 2.0,
     "NETWORK": 2.0,
     "TIMEOUT": 2.5,

@@ -39,6 +39,13 @@ class TestStatus(unittest.TestCase):
         status, _ = reproduction_status(_run("failed", "ENV_CONFLICT"), [])
         self.assertNotEqual(status, "BLOCKED")
 
+    def test_permission_denied_is_not_blocked(self):
+        # A local permission error is fixable on our side, not an author-only
+        # blocker; it must not be reported as BLOCKED.
+        status, reason = reproduction_status(_run("failed", "PERMISSION_DENIED"), [])
+        self.assertEqual(status, "INSUFFICIENT_EVIDENCE")
+        self.assertIn("PERMISSION_DENIED", reason)
+
     def test_no_comparable_claim_is_insufficient(self):
         status, _ = reproduction_status(_run(), [_outcome("NOT_RUN")])
         self.assertEqual(status, "INSUFFICIENT_EVIDENCE")

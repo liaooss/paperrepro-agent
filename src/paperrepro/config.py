@@ -7,6 +7,10 @@ from dataclasses import dataclass
 
 DEFAULT_MAX_FILE_BYTES = 512 * 1024
 DEFAULT_MAX_FILES = 4000
+# A separate, smaller budget for non-code files (data, logs, notes). Without a
+# dedicated cap, a repo that commits thousands of small CSV rows consumes the
+# whole scan budget before the source files are reached.
+DEFAULT_MAX_NONCODE_FILES = 400
 DEFAULT_LLM_TIMEOUT = 90
 
 
@@ -34,6 +38,7 @@ class Settings:
     # Repository scanning limits.
     max_file_bytes: int = DEFAULT_MAX_FILE_BYTES
     max_files: int = DEFAULT_MAX_FILES
+    max_noncode_files: int = DEFAULT_MAX_NONCODE_FILES
 
     # LLM enrichment. Any OpenAI-compatible endpoint works; when the key is
     # missing the pipeline degrades to rules-only and says so in the report.
@@ -60,6 +65,7 @@ class Settings:
         return cls(
             max_file_bytes=_env_int("PAPERREPRO_MAX_FILE_BYTES", DEFAULT_MAX_FILE_BYTES),
             max_files=_env_int("PAPERREPRO_MAX_FILES", DEFAULT_MAX_FILES),
+            max_noncode_files=_env_int("PAPERREPRO_MAX_NONCODE_FILES", DEFAULT_MAX_NONCODE_FILES),
             llm_enabled=_env_bool("PAPERREPRO_LLM", True),
             llm_base_url=(
                 os.environ.get("PAPERREPRO_BASE_URL")

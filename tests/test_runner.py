@@ -54,6 +54,18 @@ class TestClassification(unittest.TestCase):
         self.assertEqual(kind, "DATA_UNAVAILABLE")
         self.assertTrue(line)
 
+    def test_permission_error_is_not_data_unavailable(self):
+        # Writing a result .pkl into a read-only dir is a local, fixable
+        # problem - not missing data. It must not be reported as BLOCKED.
+        text = (
+            "Traceback (most recent call last):\n"
+            "  File \"main.py\", line 361, in <module>\n"
+            "PermissionError: [Errno 13] Permission denied: 'out/results.pkl'"
+        )
+        kind, line = classify_failure(text)
+        self.assertEqual(kind, "PERMISSION_DENIED")
+        self.assertIn("Permission denied", line)
+
     def test_unknown_kind(self):
         kind, line = classify_failure("Segmentation fault (core dumped)")
         self.assertEqual(kind, "COMMAND_FAILED")

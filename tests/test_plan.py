@@ -214,6 +214,59 @@ huggingface-cli download org/model --include "best_model/model_multi.pth" --loca
         finally:
             helpers.cleanup(repo)
 
+    def test_metric_candidates_are_ranked_and_exposed(self):
+        # Ranking is exposed so a reviewer can spot a suspicious winner (e.g.
+        # an auxiliary metric that appears in more table rows than the headline).
+        from paperrepro.plan.infer import _metric_candidates
+
+        class _Claim:
+            def __init__(self, metric, role):
+                self.metric = metric
+                self.role = role
+
+        class _Doc:
+            pass
+
+        doc = _Doc()
+        # Patch extract_claims at the module the helper calls.
+        from unittest import mock
+
+        claims = [
+            _Claim("affiliation_f1", "paper"),
+            _Claim("affiliation_f1", "paper"),
+            _Claim("accuracy", "paper"),
+            _Claim("accuracy", "code"),  # code-side claims are ignored
+        ]
+        with mock.patch("paperrepro.plan.infer.extract_claims", return_value=claims):
+            ranked = _metric_candidates(doc)
+        self.assertEqual(ranked, [("affiliation_f1", 2), ("accuracy", 1)])
+
+    def test_inferred_notes_disclose_metric_candidates(self):
+        # The generated recipe note must contain the ranked candidates and call
+        # out a tie, so a wrong metric is visible at --plan-only time.
+        from unittest import mock
+
+        repo = self._repo(
+            {
+                "README.md": "# demo\n```bash\npython eval.py\n```\n",
+                "requirements.txt": "torch==2.1.0\n",
+                "eval.py": "if __name__ == '__main__':\n    pass\n",
+            }
+        )
+        try:
+            doc = load_paper(helpers._write_paper(PAPER))
+            with mock.patch(
+                "paperrepro.plan.infer._metric_candidates",
+                return_value=[("affiliation_f1", 3), ("vus_pr", 3), ("accuracy", 1)],
+            ):
+                recipe = infer_recipe(doc, scan_repo(repo))
+            self.assertIn("candidates:", recipe.notes)
+            self.assertIn("affiliation_f1=3", recipe.notes)
+            self.assertIn("vus_pr=3", recipe.notes)
+            self.assertIn("top two are tied", recipe.notes)
+        finally:
+            helpers.cleanup(repo)
+
 
 if __name__ == "__main__":
     unittest.main()

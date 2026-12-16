@@ -6,12 +6,18 @@ Last run: 2026-12-16, local Windows 11 / Python 3.14.8, and GitHub Actions
 ## Summary
 
 ```
-Ran 387 tests in ~40s
-OK
+Ran 394 tests in ~40s
+OK (CI)
 ```
 
 No network, no GPU and no external service is required for the suite. Tests that
 need an interpreter create a throw-away virtualenv.
+
+On hosts with a process-level write restriction, the four
+`TestLocalVenvEnsurepipQuirk` backend tests may error because the shared uv
+cache resolves to a parent directory the interpreter cannot write
+(`E:\Projects\.uv-cache`). This is an environment constraint, not a product
+defect; those tests pass on the CI runners.
 
 ## Coverage by area
 

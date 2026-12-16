@@ -38,6 +38,29 @@ SKIP_DIRS = {
     "site-packages",
     ".idea",
     ".vscode",
+    # Data and generated-output trees are not source evidence. A dataset
+    # directory can hold tens of thousands of CSV rows; walking and reading
+    # them starves the real code of the scan budget (issue: slow TimeRCD scan).
+    # The repo may still reference these datasets in text - only the files
+    # themselves are skipped, not the mentions found in code and README.
+    "datasets",
+    "dataset",
+    "data",
+    "raw_data",
+    "processed_data",
+    "annotations",
+    "logs",
+    "lightning_logs",
+    "wandb",
+    "mlruns",
+    # NOTE: checkpoints/ and weights/ are deliberately NOT skipped: the audit
+    # must see a referenced weight file on disk to know it is present, not
+    # report it as MISSING_WEIGHTS. Such dirs are small in file count and their
+    # large binaries are already dropped by max_file_bytes.
+    ".paperrepro-venv",
+    ".paperrepro-harness",
+    "pip-build-tracker",
+    "pip-ephem-wheel-cache",
 }
 
 LANG_BY_EXT = {
@@ -204,13 +227,28 @@ def scan_repo(root: str | Path, settings: Settings | None = None) -> RepoScan:
         )
 
     texts: dict[str, str] = {}
+    code_langs = {"python", "r", "julia", "shell", "javascript", "notebook"}
+    code_seen = 0
+    noncode_seen = 0
     for path in _iter_files(root_path):
-        if len(scan.files) >= settings.max_files:
-            scan.warnings.append(f"Stopped after {settings.max_files} files; scan is partial.")
+        if code_seen >= settings.max_files:
+            scan.warnings.append(
+                f"Stopped after {code_seen} source files; scan is partial."
+            )
             break
         rel = _rel(root_path, path)
+        name = path.name.lower()
         ext = path.suffix.lower()
         lang = LANG_BY_EXT.get(ext, "other")
+        # Manifests and READMEs are always read: they carry the evidence the
+        # audit rules need, even though they are not "source code" by extension.
+        is_priority = name in MANIFEST_NAMES or name.startswith("readme")
+        if lang in code_langs or is_priority:
+            code_seen += 1
+        else:
+            if noncode_seen >= settings.max_noncode_files:
+                continue  # still walking, but do not pay for stat/read on data files
+            noncode_seen += 1
         text, skip = _read_text(path, settings.max_file_bytes)
         lines = text.count("\n") + 1 if text else 0
         scan.files.append(CodeFile(path=rel, lang=lang, lines=lines, text=text, skipped_reason=skip))

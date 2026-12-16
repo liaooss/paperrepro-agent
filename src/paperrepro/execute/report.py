@@ -223,6 +223,8 @@ def render_run_markdown(assessment: "RunAssessment") -> str:
         add("Failure kinds map to different remedies:")
         add("")
         add("- `MISSING_WEIGHTS` / `DATA_UNAVAILABLE` — only the authors can fix this; ask them.")
+        add("- `PERMISSION_DENIED` — a local file/directory is read-only or locked; the asset "
+            "exists, fix the path permissions or run where you can write (this is not missing data).")
         add("- `ENV_CONFLICT` — try `--backend docker`, or let the bounded repair drop a dead pin "
             "(it will say so in **Repair attempts**).")
         add("- `OOM` — reduce batch size or resolution; the claim may still be checkable.")
