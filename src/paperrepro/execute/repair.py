@@ -74,10 +74,15 @@ _NO_MATCHING = re.compile(
 _MISSING_PATH = re.compile(
     r"(?:No such file or directory|FileNotFoundError)[^\n]{0,40}?['\"]([^'\"]+)['\"]"
 )
+_TIMEOUT_HINT = re.compile(r"timed out|timeout", re.IGNORECASE)
+# A bare "Collecting setuptools-scm" in a successful install log is not a
+# failure. Require an error context or one of the specific metadata errors.
 _NO_VCS_METADATA = re.compile(
-    r"setuptools[-_]scm|unable to detect version|"
-    r"doesn't contain the necessary metadata|"
-    r"don't contain the necessary metadata",
+    r"(?:error|failed)[^\n]{0,160}setuptools[-_]scm"
+    r"|setuptools[-_]scm[^\n]{0,160}(?:error|failed|unable)"
+    r"|unable to detect version"
+    r"|doesn't contain the necessary metadata"
+    r"|don't contain the necessary metadata",
     re.IGNORECASE,
 )
 
@@ -190,7 +195,9 @@ def _mkdir(workdir: Path, missing: str, patch_dir: Path) -> RepairAction | None:
 
 
 def _failure_text(run: RunResult) -> str:
-    return "\n".join(c.tail(8000) for c in run.commands)
+    # Successful commands often mention setuptools-scm or other packages in
+    # their install logs; only failed commands can justify a repair decision.
+    return "\n".join(c.tail(8000) for c in run.commands if not c.ok)
 
 
 def plan_repair(run: RunResult, workdir: Path, policy: RepairPolicy, patch_dir: Path) -> RepairAction | None:
@@ -200,8 +207,13 @@ def plan_repair(run: RunResult, workdir: Path, policy: RepairPolicy, patch_dir: 
     text = _failure_text(run)
 
     # A runner-assigned kind is authoritative; only COMMAND_FAILED invites a
-    # closer look at the log for the new import-time categories.
-    if run.failure and run.failure not in {"COMMAND_FAILED", "API_RENAME"}:
+    # closer look at the log for the new import-time categories. NETWORK is
+    # special: an application-level "operation timed out" is both a network
+    # message and a timeout, and must still reach the bounded timeout repair.
+    authoritative = bool(run.failure) and run.failure not in {"COMMAND_FAILED", "API_RENAME"}
+    if run.failure == "NETWORK" and _TIMEOUT_HINT.search(text):
+        authoritative = False
+    if authoritative:
         diagnosis = Diagnosis(run.failure, "", text, "")
     elif text:
         diagnosis = classify(text)
@@ -258,6 +270,14 @@ def plan_repair(run: RunResult, workdir: Path, policy: RepairPolicy, patch_dir: 
     if run.failure not in _REPAIRABLE:
         return None
 
+    # A dead pin is the concrete cause; resolve it before considering a generic
+    # missing-VCS-metadata workaround. Otherwise one invalid pin can be "fixed"
+    # twice with an irrelevant SETUPTOOLS_SCM_PRETEND_VERSION patch.
+    if run.failure == "ENV_CONFLICT" and policy.allow_unpin:
+        match = _NO_MATCHING.search(text)
+        if match:
+            return _unpin(workdir, match.group(1), match.group(2), patch_dir)
+
     if run.failure in _REPAIRABLE and policy.allow_unpin and _NO_VCS_METADATA.search(text):
         return RepairAction(
             attempt=0,
@@ -266,11 +286,6 @@ def plan_repair(run: RunResult, workdir: Path, policy: RepairPolicy, patch_dir: 
             detail="source archive has no VCS metadata; declaring a neutral setuptools-scm version",
             recipe_patch={"env": {"SETUPTOOLS_SCM_PRETEND_VERSION": "0.0.0"}},
         )
-
-    if run.failure == "ENV_CONFLICT" and policy.allow_unpin:
-        match = _NO_MATCHING.search(text)
-        if match:
-            return _unpin(workdir, match.group(1), match.group(2), patch_dir)
 
     if policy.allow_mkdir:
         for match in _MISSING_PATH.finditer(text):

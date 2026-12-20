@@ -98,12 +98,34 @@ class TestPlan(unittest.TestCase):
         )
         self.assertEqual(patched.env["SETUPTOOLS_SCM_PRETEND_VERSION"], "0.0.0")
 
+    def test_dead_pin_wins_over_successful_setuptools_scm_log(self):
+        run = _failed("ENV_CONFLICT", "ERROR: No matching distribution found for numpy==1.16.5")
+        run.commands.insert(0, CommandResult(
+            cmd="pip install setuptools-scm", exit_code=0, duration_s=1.0,
+            stdout="Collecting setuptools-scm\nSuccessfully installed setuptools-scm-8.0",
+        ))
+        action = plan_repair(run, self.repo, RepairPolicy(), self.repo / "repairs")
+        self.assertIsNotNone(action)
+        self.assertEqual(action.strategy, "unpin")
+
+    def test_bare_setuptools_scm_mention_is_not_a_repair_signal(self):
+        run = _failed("COMMAND_FAILED", "Collecting setuptools-scm")
+        self.assertIsNone(plan_repair(run, self.repo, RepairPolicy(), self.repo / "repairs"))
+
     def test_timeout_extends_the_budget(self):
         run = _failed("TIMEOUT", "command timed out after 10 minutes")
         action = plan_repair(run, self.repo, RepairPolicy(), self.repo / "repairs")
         self.assertIsNotNone(action)
         self.assertEqual(action.strategy, "extend_timeout")
         self.assertEqual(action.recipe_patch["timeout_minutes"], "double")
+
+    def test_network_timeout_still_extends_the_budget(self):
+        # The runner classifies "operation timed out" as NETWORK, but a bounded
+        # timeout retry is still the safe repair for an application-level stall.
+        run = _failed("NETWORK", "Failed to download dataset: operation timed out")
+        action = plan_repair(run, self.repo, RepairPolicy(), self.repo / "repairs")
+        self.assertIsNotNone(action)
+        self.assertEqual(action.strategy, "extend_timeout")
 
     def test_model_changes_are_never_repaired(self):
         run = _failed("COMMAND_FAILED", "accuracy 0.42 != 0.91: change the learning rate")

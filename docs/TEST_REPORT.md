@@ -6,7 +6,7 @@ Last run: 2026-12-20, local Windows 11 / Python 3.15.2, and GitHub Actions
 ## Summary
 
 ```
-Ran 423 tests in ~22s
+Ran 428 tests in ~22s
 OK
 ```
 
@@ -38,13 +38,13 @@ single Cora accuracy claim, so the recorded run remains `REPRODUCED`.
 | CLI | 16 | exit codes, plan-only safety, batch and queue commands, host-env reuse |
 | Recipe | 7 | validation, defaults, shipped recipe |
 | Autonomous planning | 6 | grounded LLM proposals, deterministic fallback, unsafe-command rejection, serialisation |
-| Execution runner | 21 | command order, failure classes, PDF/tar safety, target/claim_ids filtering |
+| Execution runner | 22 | command order, failure classes, PDF/tar safety, target/claim_ids filtering |
 | Dataset acquisition | 22 | public downloads, user roots, verified cache, non-public detection, path inference |
 | Diagnosis and repair | 13 | extended taxonomy, reviewed symbol map, patch/backup/restore, api_rename |
 | Metric parsing | 6 | regex precedence, JSON lines, generic scan, percent conversion |
 | Comparison | 10 | fraction/point normalisation in both directions, MATCH/CLOSE/MISMATCH/NOT_RUN |
 | Viability | 6 | dimension completeness, penalties, missing-asset verdict |
-| Planning | 21 | README/packaging/Makefile entries, guard/CUDA warnings, setup rejection, metric tie-break |
+| Planning | 22 | README/packaging/Makefile entries, guard/CUDA warnings, setup rejection, notebook metric tie-break |
 | Consistency audit | 16 | config and AST defaults, ten families, both-side evidence |
 | Reproduction status | 7 | five states and their boundaries |
 | Orchestrator | 17 | 12 states, transitions, persistence, events, retries, pause/resume, BLOCKED |
@@ -56,7 +56,7 @@ single Cora accuracy claim, so the recorded run remains `REPRODUCED`.
 | Web view | 24 | static views, tasks, comparison SVG, live queue, POST validation, traversal |
 | Recommendation | 8 | four outcomes, conditions, cost scaling, no-claim rule |
 | Seeds | 6 | placeholder and flag forms, mean/std, failed seed, all-failed |
-| Repair | 15 | unpin, mkdir, pretend-version, restore, policy off, end-to-end loop |
+| Repair | 18 | unpin, mkdir, pretend-version, restore, policy off, network timeout, end-to-end loop |
 | Backends | 15 | selection, venv fallback, run-local temp/caches, missing CLI, daemon errors |
 | Packaging | 4 | no BOM, valid TOML, entry point, python floor |
 | LLM client | 9 | settings, graceful degradation, JSON robustness, evidence-citation validation |

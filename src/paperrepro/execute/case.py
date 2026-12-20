@@ -257,6 +257,12 @@ def _prepare_harness(recipe: Recipe, workdir: Path) -> Recipe:
     return cloned
 
 
+# A curated target must never compete for an auto-extracted id such as T01:
+# claim_ids written against an earlier extraction can then select the wrong
+# number. The target gets its own reserved id and wins over auto claims.
+_TARGET_CLAIM_ID = "TARGET"
+
+
 def _with_target(claims: list[Claim], recipe: Recipe) -> list[Claim]:
     """Attach the recipe's declared target alongside extracted claims.
 
@@ -272,19 +278,18 @@ def _with_target(claims: list[Claim], recipe: Recipe) -> list[Claim]:
         return claims
     metric = str(target.get("metric") or recipe.metric)
     canonical = metric_canonical(metric) or metric
-    for claim in claims:
-        if (
+    # Drop an identical paper-side auto claim rather than keeping both; the
+    # curated target is the one we want to report, with its own stable id.
+    claims = [
+        claim for claim in claims
+        if not (
             claim.role == "paper"
             and claim.metric == canonical
             and str(claim.value).strip() == value
-        ):
-            return claims
-    used = {claim.id for claim in claims}
-    index = 1
-    while f"T{index:02d}" in used:
-        index += 1
+        )
+    ]
     claim = Claim(
-        id=f"T{index:02d}",
+        id=_TARGET_CLAIM_ID,
         metric=canonical,
         raw_metric=str(target.get("raw_metric") or metric),
         value=value,
@@ -309,6 +314,12 @@ def _select_claims(claims: list[Claim], recipe: Recipe) -> list[Claim]:
     (for example speed-up ratios printed under an accuracy arrow). A curated
     recipe can name the exact claim ids it trusts via ``claim_ids``.
     """
+    # A curated target is authoritative. Older recipes often wrote
+    # claim_ids=["T01"] to select that target; after claim extraction changed,
+    # T01 may now be an unrelated auto claim. When a target exists, compare
+    # only the target instead of trusting id-based selection of auto claims.
+    if (recipe.target or {}).get("value"):
+        return [claim for claim in claims if claim.id == _TARGET_CLAIM_ID]
     wanted = list(getattr(recipe, "claim_ids", None) or [])
     if not wanted:
         return claims

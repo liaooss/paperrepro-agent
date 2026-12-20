@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
 
-给定一篇论文和代码仓库，PaperRepro 自动准备环境、运行实验、比对数字，并生成一份可追溯的报告——每个数字都能对应到具体的命令和日志行。当前版本 **0.21.0**，423 个测试通过。
+给定一篇论文和代码仓库，PaperRepro 自动准备环境、运行实验、比对数字，并生成一份可追溯的报告——每个数字都能对应到具体的命令和日志行。当前版本 **0.21.1**，428 个测试通过。
 
 ## 它能做什么
 

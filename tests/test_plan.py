@@ -373,6 +373,32 @@ huggingface-cli download org/model --include "best_model/model_multi.pth" --loca
             self.assertIn("code evidence", note)
         finally:
             helpers.cleanup(repo)
+
+    def test_notebook_code_evidence_breaks_metric_tie(self):
+        # scan_repo labels .ipynb as "notebook"; the tie-break must read it.
+        repo = self._repo({
+            "README.md": "# demo\n",
+            "analysis.ipynb": '{"cells": [{"source": ["f1 = compute_f1()"]}]}\n',
+        })
+        try:
+            scan = scan_repo(repo)
+
+            class _Claim:
+                def __init__(self, metric):
+                    self.metric = metric
+                    self.role = "paper"
+
+            claims = [_Claim("accuracy"), _Claim("f1")]
+            doc = load_paper(helpers._write_paper(PAPER))
+            from unittest import mock
+            from paperrepro.plan.infer import _choose_metric
+            with mock.patch("paperrepro.plan.infer.extract_claims", return_value=claims):
+                metric, note = _choose_metric(doc, scan)
+            self.assertEqual(metric, "f1")
+            self.assertIn("code evidence", note)
+        finally:
+            helpers.cleanup(repo)
+
     def test_entry_point_without_main_guard_is_flagged(self):
         repo = self._repo({
             "README.md": "# demo\n",

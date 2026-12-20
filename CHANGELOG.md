@@ -4,6 +4,26 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.21.1] - 2026-12-20
+
+Fixes four regressions found in the post-0.21.0 review.
+
+### Fixed
+
+- A curated recipe's `claim_ids` can no longer select an unrelated auto claim
+  instead of its explicit target; the target now uses a reserved `TARGET` id
+  and wins over table-derived ids.
+- Metric tie-breaking now reads `.ipynb` files (`notebook`), not the never-used
+  `jupyter` language tag, so Notebook-only releases can resolve ties with code
+  evidence.
+- Repair now unpins a dead dependency version before considering a
+  setuptools-scm workaround, and only treats failed commands as repair
+  evidence; a successful `Collecting setuptools-scm` line no longer triggers
+  `SETUPTOOLS_SCM_PRETEND_VERSION`.
+- An application-level `operation timed out` classified as `NETWORK` still
+  reaches the bounded `extend_timeout` repair.
+- Full suite: 428 tests pass.
+
 ## [0.21.0] - 2026-12-20
 
 Improves claim quality, resilience to flaky acquisition, and report semantics.

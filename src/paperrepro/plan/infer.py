@@ -457,7 +457,7 @@ def _choose_metric(doc: PaperDoc, scan: RepoScan) -> tuple[str, str]:
         return tied[0], ""
 
     code_text = "\n".join(
-        f.text or "" for f in scan.files if f.lang in {"python", "r", "julia", "jupyter"}
+        f.text or "" for f in scan.files if f.lang in {"python", "r", "julia", "notebook"}
     ).lower()
     in_code = [name for name in tied if any(
         find_alias(code_text, alias) >= 0

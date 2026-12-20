@@ -330,7 +330,7 @@ class TestTargetClaim(unittest.TestCase):
         self.assertEqual(len(merged), 2)
         self.assertEqual(merged[0].value, "81.0")
         self.assertEqual(merged[0].role, "paper")
-        self.assertEqual(merged[0].id, "T01")
+        self.assertEqual(merged[0].id, "TARGET")
 
     def test_identical_target_is_not_duplicated(self):
         claims = [
@@ -341,7 +341,10 @@ class TestTargetClaim(unittest.TestCase):
             eval_cmd="{python} main.py",
             target={"metric": "accuracy", "value": "81.0"},
         )
-        self.assertEqual(_with_target(claims, recipe), claims)
+        merged = _with_target(claims, recipe)
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged[0].value, "81.0")
+        self.assertEqual(merged[0].id, "TARGET")
 
     def test_target_id_avoids_existing_table_ids(self):
         claims = [
@@ -354,7 +357,7 @@ class TestTargetClaim(unittest.TestCase):
             target={"metric": "accuracy", "value": "81.0"},
         )
         merged = _with_target(claims, recipe)
-        self.assertEqual(merged[0].id, "T03")
+        self.assertEqual(merged[0].id, "TARGET")
 
     def test_claim_ids_filter_out_auto_extracted_noise(self):
         claims = [
@@ -364,6 +367,24 @@ class TestTargetClaim(unittest.TestCase):
         recipe = Recipe(name="demo", eval_cmd="{python} main.py", claim_ids=["T01"])
         selected = _select_claims(claims, recipe)
         self.assertEqual([claim.id for claim in selected], ["T01"])
+
+    def test_claim_ids_cannot_select_an_auto_claim_instead_of_the_target(self):
+        # Regression: auto extraction started numbering inferred table claims
+        # T01..., which collided with old recipes that used claim_ids=["T01"]
+        # to select their explicit target. The curated value must win.
+        claims = [
+            Claim(id="T01", metric="accuracy", raw_metric="2-hop Acc.", value="10.0")
+        ]
+        recipe = Recipe(
+            name="demo",
+            eval_cmd="{python} main.py",
+            claim_ids=["T01"],
+            target={"metric": "accuracy", "value": "81.0", "source": "Table 2"},
+        )
+        selected = _select_claims(_with_target(claims, recipe), recipe)
+        self.assertEqual(len(selected), 1)
+        self.assertEqual(selected[0].id, "TARGET")
+        self.assertEqual(selected[0].value, "81.0")
 
 
 if __name__ == "__main__":
