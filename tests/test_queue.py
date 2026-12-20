@@ -47,6 +47,27 @@ class TestTaskQueue(unittest.TestCase):
             self.assertEqual(cancelled.state, "cancelled")
             self.assertEqual(queue.get(job.id).state, "cancelled")
 
+    def test_submit_run_passes_reuse_host_env(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paper = Path(tmp) / "paper.md"
+            paper.write_text("# paper\n", encoding="utf-8")
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            queue = TaskQueue(Path(tmp) / "queue")
+            job = queue.submit_run(str(paper), str(repo), reuse_host_env=True)
+            self.assertIn("--reuse-host-env", job.argv)
+            self.assertTrue(job.metadata["reuse_host_env"])
+
+    def test_submit_run_rejects_host_env_with_docker(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paper = Path(tmp) / "paper.md"
+            paper.write_text("# paper\n", encoding="utf-8")
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            queue = TaskQueue(Path(tmp) / "queue")
+            with self.assertRaises(ValueError):
+                queue.submit_run(str(paper), str(repo), backend="docker", reuse_host_env=True)
+
     def test_submit_run_validates_paths(self):
         with tempfile.TemporaryDirectory() as tmp:
             queue = TaskQueue(Path(tmp) / "queue")

@@ -80,6 +80,11 @@ class PlanError(RuntimeError):
     """Raised when no defensible plan can be derived from the repository."""
 
 
+def _root_manifest(path: str) -> bool:
+    """True for a manifest in the release root, not a vendored subproject."""
+    return Path(path).parent.as_posix() in {"", "."}
+
+
 def _has_manifest(scan: RepoScan, *names: str, root_only: bool = False) -> bool:
     wanted = {name.lower() for name in names}
     for path in scan.manifests:
@@ -289,6 +294,8 @@ def _packaged_entry_commands(scan: RepoScan) -> list[tuple[str, str, str]]:
     """Entry points declared in pyproject.toml / setup.cfg / setup.py."""
     found: list[tuple[str, str, str]] = []
     for path, text in scan.manifests.items():
+        if not _root_manifest(path):
+            continue
         low = path.lower()
         if low.endswith(("pyproject.toml", "setup.cfg", "setup.py")):
             for name in _SCRIPT_VALUE.findall(text):
@@ -302,7 +309,7 @@ def _makefile_entry_commands(scan: RepoScan) -> list[tuple[str, str, str]]:
     """Python commands in Makefile targets named run/eval/train/test."""
     found: list[tuple[str, str, str]] = []
     for path, text in scan.manifests.items():
-        if Path(path).name.lower() != "makefile":
+        if not _root_manifest(path) or Path(path).name.lower() != "makefile":
             continue
         target = ""
         for line in text.splitlines():

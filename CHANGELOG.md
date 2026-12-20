@@ -4,6 +4,26 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.21.3] - 2026-12-20
+
+Closes the remaining review findings from the 0.21.0 series.
+
+### Fixed
+
+- `--reuse-host-env` is now reflected in `--plan-only`, accepted by
+  `queue submit`, and read from persisted task metadata on orchestrator resume.
+- Packaged scripts and Makefile targets from nested/vendored manifests no
+  longer outrank the release's own README entry point.
+- Docker environment values and the inner command are shell-quoted; combining
+  `--reuse-host-env` with `--backend docker` is rejected explicitly.
+- Data links created to satisfy `--data` in a user-supplied local repository
+  are removed when the run finishes; the user's data directory is untouched.
+- A recipe's `PYTHONPATH` is appended to, rather than replacing, the venv
+  fallback path.
+- Columns such as `2-hop Acc. ↑` are no longer extracted as accuracy claims;
+  the full SGC paper table now keeps only the real headline value.
+- Full suite: 441 tests pass.
+
 ## [0.21.2] - 2026-12-20
 
 Tightens claim extraction and dataset inference on the cases found in review.

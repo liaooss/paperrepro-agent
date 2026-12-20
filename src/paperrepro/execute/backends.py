@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -303,9 +304,7 @@ class LocalBackend(Backend):
         return str(candidates[0]) if candidates else str(venv_dir / "lib" / "site-packages")
 
     def run(self, cmd: str, timeout_s: int, log_name: str, env: dict[str, str] | None = None) -> CommandResult:
-        merged = self._process_env()
-        if env:
-            merged.update(env)
+        merged = _merge_env(self._process_env(), env)
         result = self._spawn(
             substitute(cmd, self._python, uv=shutil.which("uv") if self._use_uv else ""),
             self.workdir,
@@ -350,9 +349,7 @@ class CondaBackend(Backend):
         return []
 
     def run(self, cmd: str, timeout_s: int, log_name: str, env: dict[str, str] | None = None) -> CommandResult:
-        merged = self._process_env()
-        if env:
-            merged.update(env)
+        merged = _merge_env(self._process_env(), env)
         result = self._spawn(
             substitute(cmd, self._python),
             self.workdir,
@@ -467,15 +464,38 @@ class DockerBackend(Backend):
             "PYTHONUNBUFFERED": "1",
         }
         extra.update(env or {})
-        env_flags = " ".join(f'-e {k}="{v}"' for k, v in extra.items())
-        inner = substitute(cmd, "python")
-        mount = self.workdir.as_posix()
+        # Values can contain spaces, quotes or Windows paths. Interpolating
+        # them into `docker run -e K="V"` without quoting breaks the shell
+        # command or silently changes the environment inside the container.
+        env_flags = " ".join(
+            f"-e {shlex.quote(f'{key}={value}')}" for key, value in extra.items()
+        )
+        inner = shlex.quote(substitute(cmd, "python"))
+        mount = shlex.quote(f"{self.workdir.as_posix()}:/work")
         full = (
-            f'"{docker}" run --rm {gpu}-v "{mount}:/work" -w /work {env_flags} '
-            f'{self.image} bash -lc "{inner}"'
+            f"{shlex.quote(docker)} run --rm {gpu}-v {mount} -w /work {env_flags} "
+            f"{self.image} bash -lc {inner}"
         )
         result = self._spawn(full, self.workdir, timeout_s, os.environ.copy())
         return self._record(result, log_name)
+
+
+def _merge_env(base: dict[str, str], extra: dict[str, str] | None) -> dict[str, str]:
+    """Overlay recipe env without losing a venv fallback's PYTHONPATH."""
+    merged = dict(base)
+    if not extra:
+        return merged
+    for key, value in extra.items():
+        if key.upper() == "PYTHONPATH" and merged.get("PYTHONPATH"):
+            parts: list[str] = []
+            for chunk in (value, merged["PYTHONPATH"]):
+                for part in str(chunk).split(os.pathsep):
+                    if part and part not in parts:
+                        parts.append(part)
+            merged["PYTHONPATH"] = os.pathsep.join(parts)
+        else:
+            merged[key] = value
+    return merged
 
 
 def _is_registry_failure(text: str) -> bool:

@@ -6,7 +6,7 @@ Last run: 2026-12-20, local Windows 11 / Python 3.15.2, and GitHub Actions
 ## Summary
 
 ```
-Ran 433 tests in ~22s
+Ran 441 tests in ~23s
 OK
 ```
 
@@ -19,10 +19,10 @@ workspace's parent directory is read-only.
 
 Minimal inline tables from the four real papers are pinned in
 `tests/test_claims.py`: MNIST-1D `94`, APPNP `85.09`, SGC `81.0`, and GCNII
-`85.5` are all extracted as `accuracy`. The full SGC paper table still emits
-eight false positives from `h-hop Acc. ↑` speed-up columns; the curated
-recipe's explicit target (0.21.1) keeps the final comparison to the single
-Cora accuracy claim, so the recorded run remains `REPRODUCED`.
+`85.5` are all extracted as `accuracy`. Speed-up columns such as
+`2-hop Acc. ↑` are rejected, so the full SGC paper no longer contributes its
+eight old false positives; the curated target remains authoritative for that
+case.
 
 ## Coverage by area
 
@@ -30,35 +30,35 @@ Cora accuracy claim, so the recorded run remains `REPRODUCED`.
 |---|---|---|
 | Text and metric vocabulary | 10 | header -> canonical metric, aliases, number parsing, word boundaries |
 | Paper ingest | 16 | LaTeX tables and sections, Markdown tables, HTML headings/tables, error paths |
-| Claim extraction | 19 | table layouts, metric from context, roles, dataset, prose claims, real-paper fixtures |
+| Claim extraction | 20 | table layouts, metric from context, roles, dataset, speed-up filtering, real-paper fixtures |
 | Repository scan | 14 | entry points, manifests, readme, seeds, absolute paths, checkpoint refs |
 | Claim alignment | 6 | E1/E2/E3/X decisions, actionable gaps, literal-value evidence |
 | Risk rules | 12 | catalogue integrity, individual rules, no false blockers on the demo release |
 | Static verdict | 8 | R0-R3 mapping, author-dependent blockers, confidence bounds |
 | Static report/API | 9 | sections present, evidence pointers, JSON schema, plan checkboxes |
-| CLI | 16 | exit codes, plan-only safety, batch and queue commands, host-env reuse |
+| CLI | 17 | exit codes, plan-only safety, batch and queue commands, host-env reuse |
 | Recipe | 7 | validation, defaults, shipped recipe |
 | Autonomous planning | 6 | grounded LLM proposals, deterministic fallback, unsafe-command rejection, serialisation |
 | Execution runner | 22 | command order, failure classes, PDF/tar safety, target/claim_ids filtering |
-| Dataset acquisition | 24 | public downloads, user roots, verified cache, non-public detection, safe path inference |
+| Dataset acquisition | 25 | public downloads, user roots, verified cache, non-public detection, safe path inference, link cleanup |
 | Diagnosis and repair | 13 | extended taxonomy, reviewed symbol map, patch/backup/restore, api_rename |
 | Metric parsing | 6 | regex precedence, JSON lines, generic scan, percent conversion |
 | Comparison | 10 | fraction/point normalisation in both directions, MATCH/CLOSE/MISMATCH/NOT_RUN |
 | Viability | 6 | dimension completeness, penalties, missing-asset verdict |
-| Planning | 22 | README/packaging/Makefile entries, guard/CUDA warnings, setup rejection, notebook metric tie-break |
+| Planning | 23 | root-only manifests, guard/CUDA warnings, setup rejection, notebook metric tie-break |
 | Consistency audit | 16 | config and AST defaults, ten families, both-side evidence |
 | Reproduction status | 7 | five states and their boundaries |
 | Orchestrator | 17 | 12 states, transitions, persistence, events, retries, pause/resume, BLOCKED |
 | Role-based agents | 13 | nine roles, registry, structured results, orchestrator events |
 | Domain adapters | 21 | five adapters, artifact collection, metric direction, compare, no invented data |
 | Research evaluation | 9 | six dimensions, four recommendations, independence of value and reproducibility |
-| Task queue | 4 | submission, streaming logs, persistence, cancel, validation |
+| Task queue | 6 | submission, streaming logs, persistence, cancel, host-env propagation, backend validation |
 | MCP | 27 | read tools, opt-in async execution, status/logs/cancel, validation |
 | Web view | 24 | static views, tasks, comparison SVG, live queue, POST validation, traversal |
 | Recommendation | 8 | four outcomes, conditions, cost scaling, no-claim rule |
 | Seeds | 6 | placeholder and flag forms, mean/std, failed seed, all-failed |
 | Repair | 18 | unpin, mkdir, pretend-version, restore, policy off, network timeout, end-to-end loop |
-| Backends | 15 | selection, venv fallback, run-local temp/caches, missing CLI, daemon errors |
+| Backends | 17 | selection, venv fallback, PYTHONPATH merge, shell-quoted env, run-local caches, daemon errors |
 | Packaging | 4 | no BOM, valid TOML, entry point, python floor |
 | LLM client | 9 | settings, graceful degradation, JSON robustness, evidence-citation validation |
 | Benchmark | 4 | manifest labels, verdict precision/recall, report generation |

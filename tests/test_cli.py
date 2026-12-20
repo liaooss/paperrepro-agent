@@ -145,6 +145,19 @@ class TestOtherCommands(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("plan:", proc.stdout)
 
+    def test_plan_only_shows_reuse_host_env(self):
+        proc = run_cli(
+            "run",
+            str(helpers.DEMO_PAPER),
+            "--repo",
+            str(helpers.DEMO_REPO),
+            "--auto",
+            "--plan-only",
+            "--reuse-host-env",
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("reuse host site-packages", proc.stdout)
+
     def test_plan_only_with_recipe_does_not_execute(self):
         with tempfile.TemporaryDirectory() as tmp:
             recipe = Path(tmp) / "recipe.json"

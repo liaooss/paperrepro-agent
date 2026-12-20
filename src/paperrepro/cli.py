@@ -92,6 +92,11 @@ def build_parser() -> argparse.ArgumentParser:
     qs.add_argument("--domain", default="auto")
     qs.add_argument("--limit-minutes", type=int, default=None)
     qs.add_argument("--gpu", action="store_true")
+    qs.add_argument(
+        "--reuse-host-env",
+        action="store_true",
+        help="reuse the host interpreter's site-packages in the queued run",
+    )
     qsub.add_parser("list", help="list queue jobs")
     qstatus = qsub.add_parser("status", help="show one queue job")
     qstatus.add_argument("id")
@@ -211,6 +216,13 @@ def cmd_run(args: argparse.Namespace) -> int:
         data_root = str(data_path.resolve())
     else:
         data_root = ""
+    if args.reuse_host_env and args.backend == "docker":
+        print(
+            "error: --reuse-host-env cannot be combined with --backend docker; "
+            "host site-packages paths are not valid inside the container",
+            file=sys.stderr,
+        )
+        return 1
     # --manual restores the reviewed-plan gate; otherwise planning is automatic.
     if args.manual and not args.recipe and not args.auto:
         print("error: --manual requires --recipe FILE, or --auto with --yes", file=sys.stderr)
@@ -228,11 +240,13 @@ def cmd_run(args: argparse.Namespace) -> int:
                 auto=args.auto,
                 settings=settings,
                 data_root=data_root,
+                reuse_host_env=args.reuse_host_env,
             )
             print(text)
             return 0
 
         def invoke(**kwargs):
+            reuse = kwargs.pop("reuse_host_env", args.reuse_host_env)
             return run_case(
                 paper=args.paper,
                 repo=args.repo,
@@ -248,7 +262,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                 autonomous=not args.manual,
                 settings=settings,
                 data_root=data_root,
-                reuse_host_env=args.reuse_host_env,
+                reuse_host_env=reuse,
                 max_repairs=settings.autonomy_max_repairs if not args.manual else MAX_ATTEMPTS,
                 **kwargs,
             )
@@ -277,10 +291,13 @@ def cmd_run(args: argparse.Namespace) -> int:
                     _task.id, "RUNNING", "execution attempt started", attempt=attempt
                 )
                 recipe_data = _task.metadata.get("planned_recipe") if not args.recipe else None
+                # On resume the persisted task is authoritative, not the CLI
+                # invocation that happens to be driving it now.
+                reuse = bool(_task.metadata.get("reuse_host_env", args.reuse_host_env))
                 if isinstance(recipe_data, dict) and recipe_data.get("eval_cmd"):
-                    result = invoke(recipe_dict=recipe_data)
+                    result = invoke(recipe_dict=recipe_data, reuse_host_env=reuse)
                 else:
-                    result = invoke()
+                    result = invoke(reuse_host_env=reuse)
                 last_assessment = result
                 store.append_event(
                     _task.id,
@@ -424,6 +441,7 @@ def cmd_queue(args: argparse.Namespace) -> int:
                 limit_minutes=args.limit_minutes,
                 gpu=args.gpu,
                 auto=getattr(args, "auto", False),
+                reuse_host_env=getattr(args, "reuse_host_env", False),
             )
         except ValueError as exc:
             print(f"error: {exc}", file=sys.stderr)

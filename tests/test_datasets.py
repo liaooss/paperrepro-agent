@@ -24,6 +24,7 @@ from paperrepro.execute.datasets import (
     _mentioned,
     align_user_data_paths,
     data_steps,
+    remove_data_links,
     describe_datasets,
     discover_dataset_sources,
     resolve_dataset_plan,
@@ -278,6 +279,20 @@ class TestDataRoot(unittest.TestCase):
             self.assertTrue(linked.exists(), notes)
             self.assertTrue((linked / "cifar-10-batches-py").is_dir())
             self.assertTrue(any("mydata" in note for note in notes), notes)
+        finally:
+            helpers.cleanup(repo)
+            helpers.cleanup(user)
+
+    def test_temporary_data_link_is_removed_without_touching_target(self):
+        repo = helpers.make_repo({"README.md": "# Repo\n"})
+        user = Path(tempfile.mkdtemp(prefix="paperrepro-userdata-"))
+        link = repo / "linked"
+        try:
+            (user / "sample.txt").write_text("keep me", encoding="utf-8")
+            _make_dir_link(link, user)
+            remove_data_links([link])
+            self.assertFalse(link.exists())
+            self.assertTrue((user / "sample.txt").exists())
         finally:
             helpers.cleanup(repo)
             helpers.cleanup(user)

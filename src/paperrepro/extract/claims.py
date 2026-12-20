@@ -20,6 +20,7 @@ __all__ = ["extract_claims"]
 MAX_CLAIMS = 100
 
 _OURS = re.compile(r"\b(ours?|this work|proposed|our method|our model)\b", re.IGNORECASE)
+_SPEEDUP_HEADER = re.compile(r"↑|\\uparrow|speed[\s_-]*up", re.IGNORECASE)
 _DATASET_HEADERS = ("dataset", "data", "corpus", "benchmark", "task")
 _SPLIT_HINTS = ("val", "valid", "test", "dev", "test-dev", "test-std")
 
@@ -89,6 +90,11 @@ def _dataset_from(header: str, caption: str, row_value: str) -> str:
         if found:
             return found
     return ""
+
+
+def _is_speedup_header(name: str) -> bool:
+    """True for columns like ``2-hop Acc. ↑`` that report speed, not accuracy."""
+    return bool(_SPEEDUP_HEADER.search(name or ""))
 
 
 def _dataset_in_title(dataset: str, title: str) -> bool:
@@ -184,7 +190,10 @@ def _claims_from_model_columns(
             break
     if dataset_col < 0:
         return []
-    model_cols = [idx for idx in range(len(header)) if idx != dataset_col and header[idx].strip()]
+    model_cols = [
+        idx for idx in range(len(header))
+        if idx != dataset_col and header[idx].strip() and not _is_speedup_header(header[idx])
+    ]
     # A one-method table ("Dataset | Ours") is common; it is still a valid
     # source of claims as long as the column really is the paper's model.
     if not model_cols:
@@ -281,6 +290,8 @@ def _claims_from_table(table: PaperTable, start: int, doc: PaperDoc | None = Non
     metric_cols: list[tuple[int, str]] = []
     dataset_col = -1
     for idx, name in enumerate(header):
+        if _is_speedup_header(name):
+            continue
         low = norm(name)
         if any(low.startswith(h) for h in _DATASET_HEADERS):
             dataset_col = idx

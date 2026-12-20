@@ -12,6 +12,7 @@ import base64
 import json
 import os
 import re
+import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlparse
@@ -28,6 +29,7 @@ __all__ = [
     "resolve_dataset_plan",
     "filter_sources_for_user_data",
     "align_user_data_paths",
+    "remove_data_links",
 ]
 
 # Only these hosts are accepted. A download command is generated from text the
@@ -353,11 +355,33 @@ def _make_dir_link(link: Path, target: Path) -> str:
     return f"symlink {link} -> {target}"
 
 
+def remove_data_links(links: list[Path]) -> None:
+    """Remove links created by :func:`align_user_data_paths`, never their target.
+
+    A user-supplied local repository must be left as it was found. On Windows a
+    directory junction is removed with ``rmdir``; on POSIX it is a symlink.
+    """
+    for link in links:
+        try:
+            if os.name == "nt":
+                subprocess.run(
+                    ["cmd", "/c", "rmdir", str(link)],
+                    capture_output=True,
+                    text=True,
+                    errors="replace",
+                )
+            elif link.is_symlink() or link.exists():
+                link.unlink()
+        except OSError:
+            pass
+
+
 def align_user_data_paths(
     repo_root: str | Path,
     data_root: str,
     doc: PaperDoc,
     scan: RepoScan,
+    created: list[Path] | None = None,
 ) -> list[str]:
     """Make code-expected data paths point at the user's data directory.
 
@@ -402,6 +426,8 @@ def align_user_data_paths(
             continue
         try:
             notes.append("data: " + _make_dir_link(code_path, user))
+            if created is not None:
+                created.append(code_path)
         except OSError as exc:
             notes.append(f"data: could not link '{dest}' to user data: {exc}")
         linked_roots.add(dest)

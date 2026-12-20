@@ -28,7 +28,12 @@ from ..textutil import metric_canonical
 from .compare import ClaimOutcome, compare_claims, summarise_outcomes
 from .recipe import Recipe, load_recipe
 from .recommendation import Recommendation, recommend
-from .datasets import align_user_data_paths, mark_download_results, resolve_dataset_plan
+from .datasets import (
+    align_user_data_paths,
+    mark_download_results,
+    remove_data_links,
+    resolve_dataset_plan,
+)
 from .repair import MAX_ATTEMPTS, RepairPolicy, run_with_repair
 from .report import render_run_markdown
 from .runner import RunResult, execute_recipe
@@ -333,11 +338,13 @@ def plan_case(
     auto: bool = False,
     settings: Settings | None = None,
     data_root: str = "",
+    reuse_host_env: bool = False,
 ) -> tuple[str, PlanResult | None]:
     """Describe the plan for a paper/release pair without executing anything."""
+    env_note = "\n  env      : reuse host site-packages (--reuse-host-env)" if reuse_host_env else ""
     if recipe_path:
         recipe = load_recipe(recipe_path)
-        return describe_plan(recipe), None
+        return describe_plan(recipe) + env_note, None
 
     paper_path = Path(paper)
     if str(paper).startswith(("http://", "https://")):
@@ -354,12 +361,12 @@ def plan_case(
     claims = extract_claims(doc)
     if auto:
         recipe = infer_recipe(doc, scan, name=Path(repo_path).name, data_root=data_root)
-        return describe_plan(recipe), None
+        return describe_plan(recipe) + env_note, None
     result = autonomous_plan(doc, scan, claims, name=Path(repo_path).name, settings=settings)
     text = describe_plan(result.recipe)
     if result.rationale:
         text += "\n  rationale: " + result.rationale
-    return text, result
+    return text + env_note, result
 
 
 def run_case(
@@ -389,6 +396,11 @@ def run_case(
     run a reviewed plan, or set ``autonomous=False`` with ``auto=True`` to
     restore the reviewed-plan gate (``confirmed`` required).
     """
+    if reuse_host_env and backend == "docker":
+        raise PlanError(
+            "--reuse-host-env cannot be combined with --backend docker: "
+            "host site-packages paths are not valid inside the container"
+        )
     out = Path(out_dir).resolve()
     out.mkdir(parents=True, exist_ok=True)
 
@@ -477,34 +489,40 @@ def run_case(
 
     # If the user supplied --data in a directory different from where the code
     # reads data, link the code-expected path to the user's data before running.
-    # This happens only on the execution path, never during --plan-only.
-    for note in align_user_data_paths(repo_path, data_root, doc, scan):
-        plan += "\n  " + note
+    # This happens only on the execution path, never during --plan-only. Links
+    # are temporary: a local --repo must be left exactly as it was found.
+    created_links: list[Path] = []
+    try:
+        for note in align_user_data_paths(repo_path, data_root, doc, scan, created_links):
+            plan += "\n  " + note
 
-    seed_summary: SeedSummary | None = None
-    if recipe.seeds:
-        # Multi-seed runs bypass repair on purpose: a repaired environment would
-        # differ between seeds, and the spread would stop meaning anything.
-        run, seed_summary = run_seeds(
-            recipe,
-            workdir=repo_path,
-            out_dir=out,
-            seeds=recipe.seeds,
-            backend_name=backend,
-            limit_minutes=limit_minutes,
-            gpu=gpu,
-        )
-        repairs, original = [], None
-    else:
-        run, repairs, original = run_with_repair(
-            recipe,
-            workdir=repo_path,
-            out_dir=out,
-            backend_name=backend,
-            limit_minutes=limit_minutes,
-            gpu=gpu,
-            policy=RepairPolicy(enabled=repair, max_attempts=max_repairs),
-        )
+        seed_summary: SeedSummary | None = None
+        if recipe.seeds:
+            # Multi-seed runs bypass repair on purpose: a repaired environment
+            # would differ between seeds, and the spread would stop meaning
+            # anything.
+            run, seed_summary = run_seeds(
+                recipe,
+                workdir=repo_path,
+                out_dir=out,
+                seeds=recipe.seeds,
+                backend_name=backend,
+                limit_minutes=limit_minutes,
+                gpu=gpu,
+            )
+            repairs, original = [], None
+        else:
+            run, repairs, original = run_with_repair(
+                recipe,
+                workdir=repo_path,
+                out_dir=out,
+                backend_name=backend,
+                limit_minutes=limit_minutes,
+                gpu=gpu,
+                policy=RepairPolicy(enabled=repair, max_attempts=max_repairs),
+            )
+    finally:
+        remove_data_links(created_links)
     dataset_records = mark_download_results(dataset_records, run.commands)
 
     adapter_metrics: dict[str, float] = {}

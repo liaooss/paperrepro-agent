@@ -154,10 +154,13 @@ class TaskQueue:
         gpu: bool = False,
         domain: str = "auto",
         auto: bool = False,
+        reuse_host_env: bool = False,
     ) -> QueueJob:
         """Validate inputs and enqueue a fixed `paperrepro run` argv."""
         if backend not in {"local", "conda", "docker"}:
             raise ValueError(f"unsupported backend: {backend}")
+        if reuse_host_env and backend == "docker":
+            raise ValueError("--reuse-host-env is not supported with --backend docker")
         if limit_minutes is not None and (
             isinstance(limit_minutes, bool) or not isinstance(limit_minutes, int) or not 1 <= limit_minutes <= 1440
         ):
@@ -217,6 +220,8 @@ class TaskQueue:
             argv.extend(["--limit-minutes", str(limit_minutes)])
         if gpu:
             argv.append("--gpu")
+        if reuse_host_env:
+            argv.append("--reuse-host-env")
         return self.submit(
             argv,
             kind="run",
@@ -227,6 +232,7 @@ class TaskQueue:
                 "out_dir": str(target),
                 "backend": backend,
                 "domain": domain,
+                "reuse_host_env": reuse_host_env,
             },
             job_id=job_id,
         )

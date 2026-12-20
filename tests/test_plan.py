@@ -53,6 +53,20 @@ class TestInference(unittest.TestCase):
         finally:
             helpers.cleanup(repo)
 
+    def test_nested_makefile_does_not_override_root_readme_entry(self):
+        repo = self._repo({
+            "README.md": "# demo\n```bash\npython foo.py\n```\n",
+            "foo.py": "if __name__ == '__main__':\n    pass\n",
+            "models/demo/Makefile": "train:\n\tpython train.py\n",
+            "models/demo/train.py": "if __name__ == '__main__':\n    pass\n",
+        })
+        try:
+            doc = load_paper(helpers._write_paper(PAPER))
+            recipe = infer_recipe(doc, scan_repo(repo))
+            self.assertEqual(recipe.eval_cmd, "{python} foo.py")
+        finally:
+            helpers.cleanup(repo)
+
     def test_readme_checkpoint_downloads_become_data_steps(self):
         repo = self._repo({
             "README.md": """# demo

@@ -212,6 +212,24 @@ class TestInferredTableMetrics(unittest.TestCase):
             )
         )
 
+    def test_speedup_columns_are_not_accuracy_claims(self):
+        doc = PaperDoc(
+            path="sgc-speedup.html",
+            format="html",
+            title="Simplifying Graph Convolutional Networks",
+            sections={"Results": "Table 2: Test accuracy (%) on Cora."},
+            tables=[
+                PaperTable(
+                    id="Table 2",
+                    header=["Dataset", "2-hop Acc. ↑", "3-hop Acc. ↑", "Acc."],
+                    rows=[["Cora", "10.0", "2.4", "81.0"]],
+                )
+            ],
+        )
+        claims = extract_claims(doc)
+        self.assertTrue(any(c.metric == "accuracy" and c.value == "81.0" for c in claims))
+        self.assertFalse(any(c.value in {"10.0", "2.4"} for c in claims))
+
     def test_equation_table_without_metric_context_is_ignored(self):
         doc = PaperDoc(
             path="sgc.html",

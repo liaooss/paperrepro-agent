@@ -5,6 +5,7 @@ engine, but the *failure* path can - and it is the one a user hits first, so it
 must produce an actionable message rather than a traceback.
 """
 
+import os
 import sys
 import tempfile
 import unittest
@@ -60,6 +61,18 @@ class TestSelection(unittest.TestCase):
             with self.assertRaises(BackendError) as ctx:
                 backend.prepare()
         self.assertIn("daemon is not reachable", str(ctx.exception))
+
+    def test_docker_env_values_are_shell_quoted(self):
+        backend = DockerBackend(self.work, _recipe(), self.artifacts)
+        ok = mock.Mock(ok=True, exit_code=0, duration_s=0.0, timed_out=False,
+                        stdout="", stderr="")
+        with mock.patch("shutil.which", return_value="docker"), mock.patch.object(
+            backend, "_spawn", return_value=ok
+        ) as spawn:
+            backend.run("python -c 'print(1)'", 60, "env", env={"PYTHONPATH": "E:/my path/site-packages"})
+        cmd = spawn.call_args.args[0]
+        self.assertIn("'PYTHONPATH=E:/my path/site-packages'", cmd)
+        self.assertIn("bash -lc", cmd)
 
     def test_image_name_is_deterministic(self):
         first = DockerBackend(self.work, _recipe(), self.artifacts).image
@@ -170,6 +183,19 @@ class TestLocalVenvEnsurepipQuirk(unittest.TestCase):
         for key in ("TMPDIR", "TEMP", "TMP"):
             self.assertEqual(env[key], str(tmp))
         self.assertTrue(tmp.is_dir())
+
+    def test_recipe_pythonpath_is_merged_with_venv_fallback(self):
+        backend = self._backend()
+        venv_site = str(self.work / "venv-site")
+        backend._pythonpath = venv_site
+        ok = mock.Mock(ok=True, exit_code=0, duration_s=0.0, timed_out=False,
+                        stdout="", stderr="")
+        with mock.patch.object(backend, "_spawn", return_value=ok) as spawn:
+            backend.run("python -c 'print(1)'", 60, "env", env={"PYTHONPATH": "host-site"})
+        child_env = spawn.call_args.args[3]
+        self.assertEqual(
+            child_env["PYTHONPATH"], os.pathsep.join(["host-site", venv_site])
+        )
 
     def test_caches_live_in_run_directory_not_repository(self):
         out = self.work / "nested-run"
