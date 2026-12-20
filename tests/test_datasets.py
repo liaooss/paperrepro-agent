@@ -19,6 +19,8 @@ from threading import Thread
 import helpers
 from paperrepro.execute.datasets import (
     DatasetSource,
+    _make_dir_link,
+    align_user_data_paths,
     data_steps,
     describe_datasets,
     discover_dataset_sources,
@@ -49,6 +51,45 @@ class TestDiscovery(unittest.TestCase):
             sources = discover_dataset_sources(doc, scan)
             names = {s.dataset for s in sources}
             self.assertNotIn("mnist", names)
+        finally:
+            helpers.cleanup(repo)
+
+    def test_dest_inferred_from_code_path(self):
+        # Download target follows where the code reads the dataset from, not a
+        # guessed conventional directory.
+        doc = _paper("We evaluate on CIFAR-10 and report accuracy.")
+        repo = helpers.make_repo({
+            "README.md": "# Repo\n",
+            "train.py": (
+                "import torch\n"
+                "base_dir = 'mydata/cifar10/'\n"
+                "if __name__ == '__main__':\n    pass\n"
+            ),
+        })
+        try:
+            scan = scan_repo(str(repo))
+            sources = discover_dataset_sources(doc, scan)
+            cifar = [s for s in sources if s.dataset == "cifar10"]
+            self.assertTrue(cifar)
+            self.assertEqual(cifar[0].dest, "mydata")
+            self.assertIn("code path", cifar[0].evidence)
+        finally:
+            helpers.cleanup(repo)
+
+    def test_absolute_code_path_is_not_rebased_under_repo(self):
+        # An absolute path in code must be ignored: rebasing it under the repo
+        # root would create a nonsense link/cache location.
+        doc = _paper("We evaluate on CIFAR-10.")
+        repo = helpers.make_repo({
+            "README.md": "# Repo\n",
+            "train.py": "base_dir = 'E:/mydata/cifar10/'\n",
+        })
+        try:
+            scan = scan_repo(str(repo))
+            sources = discover_dataset_sources(doc, scan)
+            cifar = [s for s in sources if s.dataset == "cifar10"]
+            self.assertTrue(cifar)
+            self.assertNotIn("E:", cifar[0].dest)
         finally:
             helpers.cleanup(repo)
 
@@ -193,6 +234,97 @@ class TestDataRoot(unittest.TestCase):
         self.assertEqual(records[0].reason, "verified cache present; download skipped")
         self.assertIn("sst2", cached)
         self.assertEqual(sources, [])
+
+    def test_misaligned_user_data_is_linked_to_code_path(self):
+        # When --data points elsewhere than the code's data root, a directory
+        # link makes the code find the data without copying or editing source.
+        doc = _paper("We evaluate on CIFAR-10.")
+        repo = helpers.make_repo({
+            "README.md": "# Repo\n",
+            "train.py": (
+                "base_dir = 'mydata/cifar10/'\n"
+                "if __name__ == '__main__':\n    pass\n"
+            ),
+        })
+        user = Path(tempfile.mkdtemp(prefix="paperrepro-userdata-"))
+        try:
+            (user / "cifar-10-batches-py").mkdir()
+            scan = scan_repo(str(repo))
+            notes = align_user_data_paths(str(repo), str(user), doc, scan)
+            linked = repo / "mydata"
+            self.assertTrue(linked.exists(), notes)
+            self.assertTrue((linked / "cifar-10-batches-py").is_dir())
+            self.assertTrue(any("mydata" in note for note in notes), notes)
+        finally:
+            helpers.cleanup(repo)
+            helpers.cleanup(user)
+
+    def test_existing_code_path_is_not_overwritten(self):
+        # Safety: never replace a real directory already at the code path.
+        doc = _paper("We evaluate on CIFAR-10.")
+        repo = helpers.make_repo({
+            "README.md": "# Repo\n",
+            "train.py": "base_dir = 'mydata/cifar10/'\n",
+            "mydata/sentinel.txt": "keep me\n",
+        })
+        user = Path(tempfile.mkdtemp(prefix="paperrepro-userdata-"))
+        try:
+            notes = align_user_data_paths(str(repo), str(user), doc, scan_repo(str(repo)))
+            self.assertTrue((repo / "mydata" / "sentinel.txt").exists())
+            self.assertTrue(any("already exists" in note for note in notes), notes)
+        finally:
+            helpers.cleanup(repo)
+            helpers.cleanup(user)
+
+    @unittest.skipIf(not helpers.IS_WINDOWS, "mklink is Windows-only")
+    def test_dir_link_with_non_ascii_path_does_not_raise(self):
+        # mklink prints localized text; decoding it as strict UTF-8 used to
+        # raise UnicodeDecodeError, which is not an OSError and aborted runs.
+        base = Path(tempfile.mkdtemp(prefix="paperrepro 空格 space-"))
+        try:
+            target = base / "用户数据"
+            target.mkdir()
+            link = base / "代码目录" / "datasets"
+            note = _make_dir_link(link, target)
+            self.assertIn("junction", note)
+            self.assertTrue(link.exists())
+        finally:
+            helpers.cleanup(base)
+
+    def test_gated_dataset_found_at_code_path_is_reused(self):
+        # A gated dataset already placed where the code reads it is recognised
+        # from local evidence, not reported as an impossible download.
+        doc = _paper("We use MIMIC-III for clinical prediction.")
+        repo = helpers.make_repo({
+            "README.md": "# Repo\n",
+            "train.py": "base_dir = 'data/mimic3/'\n",
+            "data/mimic3/note.txt": "already downloaded\n",
+        })
+        try:
+            records, sources, provided, cached = resolve_dataset_plan(doc, scan_repo(str(repo)))
+        finally:
+            helpers.cleanup(repo)
+        by_name = {r.name: r for r in records}
+        self.assertEqual(by_name["mimic3"].visibility, "user_provided")
+        self.assertIn("mimic3", cached)
+        self.assertEqual(sources, [])
+
+    def test_empty_placeholder_dir_is_not_treated_as_data(self):
+        # An empty tracked directory must not be mistaken for a gated dataset
+        # the user already has; that would hide the credential requirement.
+        doc = _paper("We use MIMIC-III for clinical prediction.")
+        repo = helpers.make_repo({
+            "README.md": "# Repo\n",
+            "train.py": "base_dir = 'data/mimic3/'\n",
+            "data/mimic3/.gitkeep": "",
+        })
+        try:
+            records, sources, provided, cached = resolve_dataset_plan(doc, scan_repo(str(repo)))
+        finally:
+            helpers.cleanup(repo)
+        by_name = {r.name: r for r in records}
+        self.assertEqual(by_name["mimic3"].visibility, "non_public")
+        self.assertNotIn("mimic3", cached)
 
 
 class TestGeneratedCommand(unittest.TestCase):

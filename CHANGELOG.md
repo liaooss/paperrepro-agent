@@ -4,6 +4,107 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.21.0] - 2026-12-20
+
+Improves claim quality, resilience to flaky acquisition, and report semantics.
+
+### Added
+
+- Table claim extraction now handles models-as-columns and models-as-rows /
+  datasets-as-columns layouts, and infers the metric from nearby table context.
+  Headline accuracies from the real-paper regression (MNIST-1D `94`, APPNP
+  `85.09`, SGC `81.0`, GCNII `85.5`) are now extracted as `accuracy`.
+- `--reuse-host-env` opts into using the host site-packages via `PYTHONPATH`
+  for releases whose dependency wheels cannot be downloaded.
+- Repair can set `SETUPTOOLS_SCM_PRETEND_VERSION` for source archives without
+  VCS metadata; repository cloning times out and falls back to a tarball.
+- Reports now explain the difference between reproduction status, adoption
+  recommendation, and research-value evaluation. Entry-point inference warns
+  about missing `__main__` guards and hard-coded CUDA and ranks a clean
+  candidate above an otherwise equivalent risky one.
+
+### Fixed
+
+- The uv cache stays under the selected output area instead of resolving above
+  the workspace and failing on write-restricted hosts.
+- Full suite: 423 tests pass locally.
+
+## [0.20.1] - 2026-12-20
+
+Makes curated recipes authoritative when automatic claim extraction is noisy.
+
+### Fixed
+
+- A recipe's explicit `target` is now added even when automatic extraction
+  found another claim with the same metric but a different value. Identical
+  targets are still not duplicated, and generated target ids avoid collisions
+  with table-derived ids.
+- `claim_ids` now filters the claims used for comparison, so a reviewed recipe
+  can ignore false positives such as speed-up ratios printed under an accuracy
+  arrow.
+
+## [0.20.0] - 2026-12-17
+
+Closes the remaining planning edge cases so a paper + repo pair runs end to end.
+
+### Changed
+
+- Metric ties (several metrics appearing equally often in paper tables) are now
+  broken with code evidence: the metric the release actually computes wins,
+  instead of an arbitrary first candidate. The plan records which metrics were
+  found in code.
+- Entry-point inference also reads packaging metadata (pyproject/setup console
+  scripts) and Makefile run/eval/train targets. Such self-declared commands are
+  trusted without demanding a train/eval-looking filename.
+- A gated or unknown dataset already present at the path the code reads from is
+  recognised from local evidence and reused, instead of being reported as an
+  impossible download. Data genuinely requiring credentials is still never
+  faked.
+- Repair handles the "Could not find a version that satisfies the requirement"
+  pip error (unpinning the dead version) and maps more common import names to
+  their distributions (bs4, skimage, Crypto, ...).
+
+### Fixed
+
+- Directory links on localized Windows: decoding `mklink` output as strict UTF-8
+  raised `UnicodeDecodeError` (not an `OSError`), aborting a run on non-English
+  systems. Decoding is now tolerant.
+- Gated dataset detection no longer treats an empty placeholder directory
+  (only `.gitkeep`/README) as data present.
+- Absolute paths in code are no longer rebased under the repository root when
+  inferring a dataset destination.
+- Packaged console scripts with a dotted module (`pkg.cli:main`) keep their
+  full module path instead of only the final segment.
+
+## [0.19.0] - 2026-12-17
+
+Full-automatic alignment when the user downloads data themselves.
+
+### Added
+
+- When `--data <dir>` points somewhere other than the path the code reads,
+  the engine now creates a directory junction (Windows) or symlink (POSIX) at
+  the code-expected path so the data is found without copying files or editing
+  source. It only links when the code path is absent, never overwrites real
+  directories, and reports each link/skip in the plan. `--plan-only` stays
+  side-effect free.
+
+## [0.18.0] - 2026-12-16
+
+Full-automatic planning for unconventional repositories.
+
+### Changed
+
+- Entry-point inference now reads the code itself: a script with strong
+  train/eval signals (ML imports, training/evaluation calls, experiment
+  arguments) is accepted as the entry point even when its name is unusual,
+  removing the need for a hand-written recipe. A candidate with no such
+  evidence is still refused rather than running an arbitrary script.
+- Dataset download targets are inferred from path literals in the code
+  (e.g. ``base_dir = 'datasets/TSB-AD-U/'`` -> dest ``datasets``), so public
+  data lands where the release actually reads it instead of a guessed
+  conventional directory.
+
 ## [0.17.0] - 2026-12-16
 
 Three reliability fixes found while reproducing Time-RCD on a large, restricted

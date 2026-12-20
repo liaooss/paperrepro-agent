@@ -183,6 +183,82 @@ huggingface-cli download org/model --include "best_model/model_multi.pth" --loca
         finally:
             helpers.cleanup(repo)
 
+    def test_odd_named_entry_point_inferred_from_code(self):
+        # A script whose name is not train/eval still becomes the entry point
+        # fully automatically when its code has strong train/eval signals.
+        repo = self._repo({
+            "README.md": "# demo\n",
+            "requirements.txt": "torch==2.1.0\n",
+            "launch.py": (
+                "import torch\n"
+                "from torch.utils.data import DataLoader\n"
+                "import argparse\n"
+                "p = argparse.ArgumentParser()\n"
+                'p.add_argument("--epochs", type=int, default=10)\n'
+                "def main():\n"
+                "    loader = DataLoader([])\n"
+                "    for epoch in range(10):\n"
+                "        loss.backward()\n"
+                "        optimizer.step()\n"
+                "if __name__ == '__main__':\n    main()\n"
+            ),
+        })
+        try:
+            doc = load_paper(helpers._write_paper(PAPER))
+            recipe = infer_recipe(doc, scan_repo(repo))
+            self.assertIn("launch.py", recipe.eval_cmd)
+            self.assertTrue(any("code evidence" in n for n in recipe.notes.split("; ")))
+        finally:
+            helpers.cleanup(repo)
+
+    def test_packaged_console_script_is_an_entry_point(self):
+        # A repo with no README command but a pyproject console_script naming
+        # the training module should plan without a hand-written recipe.
+        repo = self._repo({
+            "README.md": "# demo\n",
+            "pyproject.toml": (
+                "[project]\nname = 'x'\n"
+                "[project.scripts]\n"
+                "x-train = 'xtrain:main'\n"
+            ),
+            "xtrain.py": "import torch\nif __name__ == '__main__':\n    pass\n",
+        })
+        try:
+            doc = load_paper(helpers._write_paper(PAPER))
+            recipe = infer_recipe(doc, scan_repo(repo))
+            self.assertIn("xtrain", recipe.eval_cmd)
+        finally:
+            helpers.cleanup(repo)
+
+    def test_nested_packaged_console_script_keeps_package_path(self):
+        repo = self._repo({
+            "README.md": "# demo\n",
+            "pyproject.toml": (
+                "[project.scripts]\n"
+                "mytrain = 'mypkg.cli:main'\n"
+            ),
+            "mypkg/cli.py": "import torch\nif __name__ == '__main__':\n    pass\n",
+        })
+        try:
+            doc = load_paper(helpers._write_paper(PAPER))
+            recipe = infer_recipe(doc, scan_repo(repo))
+            self.assertIn("-m mypkg.cli", recipe.eval_cmd)
+        finally:
+            helpers.cleanup(repo)
+
+    def test_makefile_eval_target_is_an_entry_point(self):
+        repo = self._repo({
+            "README.md": "# demo\n",
+            "Makefile": "eval:\n\tpython evaluate.py\n",
+            "evaluate.py": "import torch\nif __name__ == '__main__':\n    pass\n",
+        })
+        try:
+            doc = load_paper(helpers._write_paper(PAPER))
+            recipe = infer_recipe(doc, scan_repo(repo))
+            self.assertIn("evaluate.py", recipe.eval_cmd)
+        finally:
+            helpers.cleanup(repo)
+
     def test_converter_scripts_are_not_experiments(self):
         repo = self._repo(
             {
@@ -263,7 +339,86 @@ huggingface-cli download org/model --include "best_model/model_multi.pth" --loca
             self.assertIn("candidates:", recipe.notes)
             self.assertIn("affiliation_f1=3", recipe.notes)
             self.assertIn("vus_pr=3", recipe.notes)
-            self.assertIn("top two are tied", recipe.notes)
+            self.assertIn("tie", recipe.notes.lower())
+        finally:
+            helpers.cleanup(repo)
+
+    def test_tied_metric_resolved_by_code_evidence(self):
+        # A table-heavy paper names several metrics equally often. The one the
+        # code actually computes wins the tie; a metric absent from code loses.
+        from unittest import mock
+
+        from paperrepro.plan.infer import _choose_metric
+
+        repo = self._repo({
+            "README.md": "# demo\n",
+            "train.py": "import torch\nscores = [f1, accuracy]\nprint(f1)\n",
+        })
+        try:
+            scan = scan_repo(repo)
+
+            class _Claim:
+                def __init__(self, metric):
+                    self.metric = metric
+                    self.role = "paper"
+
+            claims = [
+                _Claim("affiliation_f1"), _Claim("affiliation_f1"),
+                _Claim("f1"), _Claim("f1"),
+            ]
+            doc = load_paper(helpers._write_paper(PAPER))
+            with mock.patch("paperrepro.plan.infer.extract_claims", return_value=claims):
+                metric, note = _choose_metric(doc, scan)
+            self.assertEqual(metric, "f1")
+            self.assertIn("code evidence", note)
+        finally:
+            helpers.cleanup(repo)
+    def test_entry_point_without_main_guard_is_flagged(self):
+        repo = self._repo({
+            "README.md": "# demo\n",
+            "main.py": "print('loading data')\n",
+        })
+        try:
+            doc = load_paper(helpers._write_paper(PAPER))
+            recipe = infer_recipe(doc, scan_repo(repo))
+            self.assertIn("main.py", recipe.eval_cmd)
+            notes = recipe.notes.split("; ")
+            self.assertTrue(any("no __main__ guard" in n for n in notes))
+        finally:
+            helpers.cleanup(repo)
+
+    def test_hard_coded_cuda_entry_point_is_flagged(self):
+        repo = self._repo({
+            "README.md": "# demo\n```bash\npython train.py\n```\n",
+            "train.py": (
+                "import torch\n"
+                "device = torch.device('cuda')\n"
+                "if __name__ == '__main__':\n    pass\n"
+            ),
+        })
+        try:
+            doc = load_paper(helpers._write_paper(PAPER))
+            recipe = infer_recipe(doc, scan_repo(repo))
+            notes = recipe.notes.split("; ")
+            self.assertTrue(any("hard-codes CUDA" in n for n in notes))
+        finally:
+            helpers.cleanup(repo)
+
+    def test_cuda_entry_point_is_ranked_below_a_clean_alternative(self):
+        repo = self._repo({
+            "README.md": "# demo\n```bash\npython main.py\npython demo.py\n```\n",
+            "main.py": (
+                "import torch\n"
+                "device = torch.device('cuda')\n"
+                "if __name__ == '__main__':\n    pass\n"
+            ),
+            "demo.py": "if __name__ == '__main__':\n    pass\n",
+        })
+        try:
+            doc = load_paper(helpers._write_paper(PAPER))
+            recipe = infer_recipe(doc, scan_repo(repo))
+            self.assertIn("demo.py", recipe.eval_cmd)
+            self.assertNotIn("main.py", recipe.eval_cmd)
         finally:
             helpers.cleanup(repo)
 

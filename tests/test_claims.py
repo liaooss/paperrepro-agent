@@ -3,8 +3,9 @@
 import unittest
 
 import helpers
-from paperrepro.extract.claims import extract_claims
+from paperrepro.extract.claims import _ALIASES, extract_claims
 from paperrepro.ingest.paper import load_paper
+from paperrepro.models import PaperDoc, PaperTable
 
 
 class TestLatexClaims(unittest.TestCase):
@@ -108,6 +109,81 @@ TimeRCD 42.98 3.09 44.65 10 03
         pairs = {(c.metric, c.value, c.dataset) for c in self.claims}
         self.assertIn(("affiliation_f1", "86.98", "iops"), pairs)
         self.assertIn(("vus_pr", "42.98", "iops"), pairs)
+
+
+class TestInferredTableMetrics(unittest.TestCase):
+    def test_alias_order_is_deterministic(self):
+        self.assertEqual(_ALIASES, sorted(_ALIASES, key=lambda a: (-len(a), a)))
+
+    def test_methods_as_columns(self):
+        doc = PaperDoc(
+            path="mnist1d.html",
+            format="html",
+            title="Scaling Down Deep Learning with MNIST-1D",
+            sections={"Introduction": "Table 1: Test accuracies (in %) of common classifiers."},
+            tables=[
+                PaperTable(
+                    id="Table 1",
+                    header=["Dataset", "Logistic regression", "MLP", "CNN", "GRU"],
+                    rows=[
+                        ["MNIST-1D", "32", "68", "94", "91"],
+                        ["MNIST", "94", "99", "99", "99"],
+                    ],
+                )
+            ],
+        )
+        claims = extract_claims(doc)
+        self.assertTrue(any(c.metric == "accuracy" for c in claims))
+        self.assertTrue(
+            any(
+                c.value == "94" and c.raw_metric == "CNN" and c.row_label == "MNIST-1D"
+                for c in claims
+            )
+        )
+        self.assertTrue(
+            any(c.value == "94" and c.row_label == "MNIST-1D" and c.role == "paper" for c in claims)
+        )
+
+    def test_methods_as_rows_with_dataset_columns(self):
+        doc = PaperDoc(
+            path="gcnii.html",
+            format="html",
+            title="Simple and Deep Graph Convolutional Networks",
+            sections={"Results": "Table 3: Summary of classification accuracy (%) results."},
+            tables=[
+                PaperTable(
+                    id="Table 3",
+                    header=["Method", "Cora", "Citeseer", "Pubmed"],
+                    rows=[
+                        ["GCN", "81.5", "71.1", "79.0"],
+                        ["GCNII", "85.5 ± 0.5 (64)", "73.4 ± 0.6 (32)", "80.2 ± 0.4 (16)"],
+                    ],
+                )
+            ],
+        )
+        claims = extract_claims(doc)
+        self.assertTrue(
+            any(
+                c.metric == "accuracy" and c.value == "85.5" and c.dataset == "cora"
+                for c in claims
+            )
+        )
+
+    def test_equation_table_without_metric_context_is_ignored(self):
+        doc = PaperDoc(
+            path="sgc.html",
+            format="html",
+            title="Simplifying Graph Convolutional Networks",
+            sections={"Appendix": "Table 8: Algebraic identity used in the proof."},
+            tables=[
+                PaperTable(
+                    id="Table 8",
+                    header=["", "x^T Δ x", ""],
+                    rows=[["", "1.0", ""]],
+                )
+            ],
+        )
+        self.assertEqual(extract_claims(doc), [])
 
 
 if __name__ == "__main__":

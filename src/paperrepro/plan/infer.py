@@ -18,7 +18,7 @@ from pathlib import Path
 from ..extract.claims import extract_claims
 from ..ingest.repo import read_manifest_commands
 from ..models import PaperDoc, RepoScan
-from ..textutil import METRIC_SYNONYMS
+from ..textutil import METRIC_SYNONYMS, find_alias
 from ..execute.datasets import data_steps, resolve_dataset_plan
 from ..execute.recipe import Recipe
 
@@ -35,6 +35,45 @@ _EXCLUDE_STEM = re.compile(
 )
 
 _PYTHON_CMD = re.compile(r"^\s*python3?\s+(?P<rest>.+)$")
+_MAIN_GUARD = re.compile(r"if\s+__name__\s*==\s*['\"]__main__['\"]")
+_HARD_CODED_CUDA = re.compile(
+    r"torch\.device\(\s*['\"]cuda|\.cuda\(\s*\)|device\s*=\s*['\"]cuda",
+    re.IGNORECASE,
+)
+
+# Content signals that distinguish a real train/eval entry point from an
+# unrelated `__main__` script. Used to infer the entry point from code when the
+# README and the script name give no clue (full-automatic mode).
+_EXPERIMENT_IMPORTS = re.compile(
+    r"\b(?:import|from)\s+(?:torch|tensorflow|keras|jax|sklearn|transformers|pandas)\b",
+    re.IGNORECASE,
+)
+_EXPERIMENT_CALLS = re.compile(
+    r"(?:\.fit\s*\(|model\.eval\s*\(|optimizer\.step\s*\(|loss\.backward\s*\(|"
+    r"no_grad\s*\(|for\s+\w+\s+in\s+range\s*\([^)]*epoch|"
+    r"train_loader|train_dataloader|test_loader|eval_loader|DataLoader\s*\(|"
+    r"compute_metrics|evaluate\s*\()",
+    re.IGNORECASE,
+)
+_EXPERIMENT_ARGS = re.compile(
+    r"add_argument\s*\(\s*['\"](?:--)?(?:epochs|batch[-_]?size|lr|learning[-_]?rate|"
+    r"data|dataset|model|seed|split|checkpoint)\b",
+    re.IGNORECASE,
+)
+
+
+def _experiment_content_score(text: str) -> int:
+    """How strongly a source file looks like a train/eval entry point (0-3)."""
+    if not text:
+        return 0
+    score = 0
+    if _EXPERIMENT_IMPORTS.search(text):
+        score += 1
+    if _EXPERIMENT_CALLS.search(text):
+        score += 1
+    if _EXPERIMENT_ARGS.search(text):
+        score += 1
+    return score
 
 
 class PlanError(RuntimeError):
@@ -239,6 +278,51 @@ def _config_driven(scan: RepoScan) -> list[tuple[str, str, str]]:
     return found
 
 
+# A packaged console_script maps a command name to ``module:function``. Research
+# repos increasingly ship these in pyproject.toml instead of a README command.
+_SCRIPT_VALUE = re.compile(
+    r"^\s*[\w.-]+\s*=\s*['\"]?([A-Za-z_]\w*(?:\.\w+)*)\s*:", re.MULTILINE
+)
+
+
+def _packaged_entry_commands(scan: RepoScan) -> list[tuple[str, str, str]]:
+    """Entry points declared in pyproject.toml / setup.cfg / setup.py."""
+    found: list[tuple[str, str, str]] = []
+    for path, text in scan.manifests.items():
+        low = path.lower()
+        if low.endswith(("pyproject.toml", "setup.cfg", "setup.py")):
+            for name in _SCRIPT_VALUE.findall(text):
+                if _module_exists(name, scan):
+                    target = name.replace(".", "/") + ".py"
+                    found.append((f"{{python}} -m {name}", target, "package script"))
+    return found
+
+
+def _makefile_entry_commands(scan: RepoScan) -> list[tuple[str, str, str]]:
+    """Python commands in Makefile targets named run/eval/train/test."""
+    found: list[tuple[str, str, str]] = []
+    for path, text in scan.manifests.items():
+        if Path(path).name.lower() != "makefile":
+            continue
+        target = ""
+        for line in text.splitlines():
+            m = re.match(r"^([\w-]+)\s*:", line)
+            if m:
+                target = m.group(1).lower()
+            if not any(k in target for k in ("run", "eval", "train", "test", "main")):
+                continue
+            cmd = _PYTHON_CMD.match(line.strip().lstrip("\t"))
+            if not cmd:
+                continue
+            rest = cmd.group("rest").strip()
+            if rest.lower().startswith(_SETUP_ONLY):
+                continue
+            ref = _referenced_file(rest, scan)
+            if ref:
+                found.append((f"{{python}} {rest}", ref, "Makefile"))
+    return found
+
+
 def _candidate_commands(scan: RepoScan) -> list[tuple[str, str, str]]:
     """(command, referenced target, source) candidates, best first.
 
@@ -276,21 +360,68 @@ def _candidate_commands(scan: RepoScan) -> list[tuple[str, str, str]]:
     found = [item for item in found if not (item[2] == "entry point" and item[1] in configured)]
     found.extend(config_driven)
 
-    def rank(item: tuple[str, str, str]) -> tuple[int, int, int, int]:
+    # Packaging metadata and Makefile targets are self-declared entry points;
+    # they are stronger evidence than guessing from code content.
+    found.extend(_packaged_entry_commands(scan))
+    found.extend(_makefile_entry_commands(scan))
+
+    # Full-automatic fallback: a script with an unusual name but strong
+    # train/eval signals in its code is a legitimate entry point. This lets the
+    # planner proceed without a hand-written recipe for unconventional repos.
+    existing = {item[1] for item in found}
+    for f in scan.code_files():
+        path = f.path
+        if path in existing or _EXCLUDE_STEM.match(Path(path).stem.lower()):
+            continue
+        if _experiment_content_score(f.text) >= 2:
+            found.append((f"{{python}} {path}", path, "code analysis"))
+            existing.add(path)
+
+    def rank(item: tuple[str, str, str]) -> tuple[int, int, int, int, int]:
         # A command the release writes in its README is a far stronger signal
         # than a `__main__` guard found deep in a bundled demo. Keep source
         # credibility first, then prefer eval-like names, then shallow paths.
+        # "code analysis" ranks with entry points: it is a heuristic signal.
+        # Within the same evidence tier, an entry that cannot be executed as a
+        # script (no __main__ guard) or that insists on CUDA is a weaker bet.
         _, target, source = item
-        credible = 0 if source in {"README", "README (module)", "config-driven"} else 1
+        credible = 0 if source in {
+            "README", "README (module)", "config-driven", "package script", "Makefile"
+        } else 1
         stem = Path(target).stem.lower()
         semantic = 9
         for idx, group in enumerate((_EVAL_STEMS, _RUN_STEMS, _TRAIN_STEMS)):
             if stem in group:
                 semantic = idx
                 break
-        return (credible, semantic, target.count("/"), len(target))
+        no_guard, hard_cuda = _entry_point_risks(scan, target)
+        return (
+            credible, semantic, int(no_guard) + int(hard_cuda),
+            target.count("/"), len(target),
+        )
 
     return sorted(found, key=rank)
+
+
+def _find_file_text(scan: RepoScan, target: str) -> str:
+    for f in scan.files:
+        if f.path == target:
+            return f.text or ""
+    return ""
+
+
+def _entry_point_risks(scan: RepoScan, target: str) -> tuple[bool, bool]:
+    """(no __main__ guard, hard-coded CUDA) for a candidate entry file.
+
+    Both signals are advisory: a console-script module may be executable
+    through its packaging metadata, and a CUDA default may still be overridden
+    by a flag. They are used to rank and annotate, never to reject a candidate
+    on their own.
+    """
+    text = _find_file_text(scan, target)
+    if not text:
+        return False, False
+    return not bool(_MAIN_GUARD.search(text)), bool(_HARD_CODED_CUDA.search(text))
 
 
 def _metric_candidates(doc: PaperDoc) -> list[tuple[str, int]]:
@@ -307,9 +438,43 @@ def _metric_candidates(doc: PaperDoc) -> list[tuple[str, int]]:
     return counts.most_common()
 
 
-def _dominant_metric(doc: PaperDoc) -> str:
+def _choose_metric(doc: PaperDoc, scan: RepoScan) -> tuple[str, str]:
+    """Pick the metric to reproduce, using code evidence to break paper ties.
+
+    Table-heavy papers often mention several metrics equally often (e.g. four
+    metrics each appearing 17 times). Frequency alone then picks an arbitrary
+    winner. The metric the release actually computes is the one worth matching,
+    so when the top counts tie we prefer candidates whose name/aliases appear
+    in the repository code. Returns (metric, note) where note records the
+    evidence used, or "" when there was no tie to resolve.
+    """
     candidates = _metric_candidates(doc)
-    return candidates[0][0] if candidates else ""
+    if not candidates:
+        return "accuracy", "no claim extracted from the paper; defaulting to accuracy"
+    top = candidates[0][1]
+    tied = [name for name, count in candidates if count == top]
+    if len(tied) == 1:
+        return tied[0], ""
+
+    code_text = "\n".join(
+        f.text or "" for f in scan.files if f.lang in {"python", "r", "julia", "jupyter"}
+    ).lower()
+    in_code = [name for name in tied if any(
+        find_alias(code_text, alias) >= 0
+        for alias in METRIC_SYNONYMS.get(name, (name,))
+    )]
+    chosen = in_code[0] if in_code else tied[0]
+    if in_code:
+        note = (
+            f"'{chosen}' selected from a {len(tied)}-way tie using code evidence "
+            f"(metrics computed in code: {', '.join(in_code)})"
+        )
+    else:
+        note = (
+            f"top {len(tied)} metrics tied with no code evidence; kept '{chosen}' "
+            "- review before trusting this metric"
+        )
+    return chosen, note
 
 
 def infer_recipe(
@@ -326,25 +491,51 @@ def infer_recipe(
 
     eval_cmd, target, source = candidates[0]
     stem = Path(target).stem.lower()
-    looks_like_experiment = stem in _EVAL_STEMS + _RUN_STEMS + _TRAIN_STEMS
-    if not looks_like_experiment and source == "entry point":
-        raise PlanError(
-            f"the best candidate `{target}` does not look like a train/eval entry point. "
-            "Automatic planning stops here rather than running an arbitrary script; "
-            "write a recipe with --recipe."
+    no_guard, hard_cuda = _entry_point_risks(scan, target)
+    if no_guard:
+        notes.append(
+            f"eval: warning: `{target}` has no __main__ guard; confirm it is executable as written"
         )
-    notes.append(f"eval: `{target}` chosen from {source}")
+    if hard_cuda:
+        notes.append(
+            f"eval: warning: `{target}` hard-codes CUDA; a CPU-only run may fail"
+        )
+    # A command the release itself declares (README, packaging metadata, a
+    # Makefile target, or a --config script) is explicit evidence of the entry
+    # point; its filename need not look like "train"/"eval".
+    declared = source in {
+        "README", "README (module)", "config-driven", "package script", "Makefile"
+    }
+    looks_like_experiment = declared or stem in _EVAL_STEMS + _RUN_STEMS + _TRAIN_STEMS
+    if not looks_like_experiment:
+        # Name is inconclusive - decide from the code itself. A script with
+        # genuine train/eval signals is accepted fully automatically; only a
+        # script with no such evidence is refused (never run an arbitrary file).
+        score = _experiment_content_score(_find_file_text(scan, target))
+        if score >= 2:
+            notes.append(
+                f"eval: `{target}` accepted as entry point from code evidence "
+                f"(train/eval signals: {score}/3)"
+            )
+        else:
+            raise PlanError(
+                f"the best candidate `{target}` has no train/eval evidence in its name or code. "
+                "Automatic planning stops here rather than running an arbitrary script; "
+                "write a recipe with --recipe."
+            )
+    else:
+        notes.append(f"eval: `{target}` chosen from {source}")
 
     candidates = _metric_candidates(doc)
     if candidates:
-        metric = candidates[0][0]
+        metric, tie_note = _choose_metric(doc, scan)
         # Show the ranked candidates with counts so a reviewer can tell whether
-        # the winner is dominant or an artefact of table frequency. Flag a close
-        # race explicitly instead of presenting a single choice as certain.
+        # the winner is dominant or an artefact of table frequency. A tie is
+        # resolved automatically with code evidence; the note records how.
         ranking = ", ".join(f"{name}={count}" for name, count in candidates[:5])
-        note = f"metric: '{metric}' is the most frequent metric in the paper (candidates: {ranking}"
-        if len(candidates) > 1 and candidates[0][1] == candidates[1][1]:
-            note += "; top two are tied - review before trusting this metric"
+        note = f"metric: '{metric}' selected for the paper (candidates: {ranking}"
+        if tie_note:
+            note += f"; {tie_note}"
         notes.append(note + ")")
     else:
         metric = "accuracy"

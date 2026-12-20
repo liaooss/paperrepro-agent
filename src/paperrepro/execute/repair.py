@@ -51,15 +51,34 @@ _MODULE_TO_PACKAGE = {
     "matplotlib": "matplotlib",
     "tqdm": "tqdm",
     "requests": "requests",
+    "bs4": "beautifulsoup4",
+    "skimage": "scikit-image",
+    "Crypto": "pycryptodome",
+    "h5py": "h5py",
+    "tensorboard": "tensorboard",
+    "seaborn": "seaborn",
+    "statsmodels": "statsmodels",
+    "transformers": "transformers",
+    "jax": "jax",
 }
 
 _MISSING_MODULE = re.compile(
     r"No module named\s+['\"]*(?P<module>[A-Za-z_][\w.]*)"
 )
 
-_NO_MATCHING = re.compile(r"No matching distribution found for ([A-Za-z0-9_.\-]+)==([^\s;]+)")
+_NO_MATCHING = re.compile(
+    r"(?:No matching distribution found for|"
+    r"Could not find a version that satisfies the requirement)\s+"
+    r"([A-Za-z0-9_.\-]+)==([^\s;,)]+)"
+)
 _MISSING_PATH = re.compile(
     r"(?:No such file or directory|FileNotFoundError)[^\n]{0,40}?['\"]([^'\"]+)['\"]"
+)
+_NO_VCS_METADATA = re.compile(
+    r"setuptools[-_]scm|unable to detect version|"
+    r"doesn't contain the necessary metadata|"
+    r"don't contain the necessary metadata",
+    re.IGNORECASE,
 )
 
 
@@ -84,8 +103,8 @@ class RepairAction:
     detail: str
     patch_path: str = ""
     backup_path: str = ""
-    # Environment-only recipe changes: {"install": [cmd, ...], "timeout_minutes": int}.
-    # Never touches metric, eval_cmd, data or any model/training parameter.
+    # Environment-only recipe changes: install/timeout/env. Never touches
+    # metric, eval_cmd, data or any model/training parameter.
     recipe_patch: dict = field(default_factory=dict)
     ok: bool = False
 
@@ -239,6 +258,15 @@ def plan_repair(run: RunResult, workdir: Path, policy: RepairPolicy, patch_dir: 
     if run.failure not in _REPAIRABLE:
         return None
 
+    if run.failure in _REPAIRABLE and policy.allow_unpin and _NO_VCS_METADATA.search(text):
+        return RepairAction(
+            attempt=0,
+            failure="ENV_CONFLICT",
+            strategy="pretend_version",
+            detail="source archive has no VCS metadata; declaring a neutral setuptools-scm version",
+            recipe_patch={"env": {"SETUPTOOLS_SCM_PRETEND_VERSION": "0.0.0"}},
+        )
+
     if run.failure == "ENV_CONFLICT" and policy.allow_unpin:
         match = _NO_MATCHING.search(text)
         if match:
@@ -280,7 +308,7 @@ def restore(actions: list[RepairAction], workdir: Path) -> None:
 def _apply_patch(recipe: Recipe, patch: dict) -> Recipe:
     """Apply an environment-only patch, returning a new Recipe.
 
-    Only ``install`` and ``timeout_minutes`` may change. The evaluation
+    Only ``install``, ``timeout_minutes`` and ``env`` may change. The evaluation
     command, metric, data steps and every model/training parameter stay
     identical to the recipe the researcher reviewed.
     """
@@ -290,6 +318,11 @@ def _apply_patch(recipe: Recipe, patch: dict) -> Recipe:
     extra = patch.get("install") or []
     if isinstance(extra, list) and extra:
         fields["install"] = list(recipe.install) + [str(cmd) for cmd in extra]
+    env_patch = patch.get("env")
+    if isinstance(env_patch, dict) and env_patch:
+        env = dict(recipe.env or {})
+        env.update({str(key): str(value) for key, value in env_patch.items()})
+        fields["env"] = env
     timeout = patch.get("timeout_minutes")
     if timeout == "double":
         fields["timeout_minutes"] = min(recipe.timeout_minutes * 2, 1440)

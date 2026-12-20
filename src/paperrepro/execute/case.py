@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import sysconfig
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -27,7 +28,7 @@ from ..textutil import metric_canonical
 from .compare import ClaimOutcome, compare_claims, summarise_outcomes
 from .recipe import Recipe, load_recipe
 from .recommendation import Recommendation, recommend
-from .datasets import mark_download_results, resolve_dataset_plan
+from .datasets import align_user_data_paths, mark_download_results, resolve_dataset_plan
 from .repair import MAX_ATTEMPTS, RepairPolicy, run_with_repair
 from .report import render_run_markdown
 from .runner import RunResult, execute_recipe
@@ -36,6 +37,11 @@ from .status import reproduction_status
 from .viability import Viability, assess_viability
 
 __all__ = ["RunAssessment", "run_case", "plan_case", "fetch_paper", "clone_repo"]
+
+
+def _host_site_packages() -> str:
+    """Directory where the host interpreter keeps third-party packages."""
+    return str(sysconfig.get_paths().get("purelib") or "")
 
 
 @dataclass
@@ -172,9 +178,27 @@ def clone_repo(url: str, dest: Path) -> Path:
     if dest.exists():
         shutil.rmtree(dest)
 
-    proc = subprocess.run(
-        ["git", "clone", "--depth", "1", url, str(dest)], capture_output=True, text=True
-    )
+    try:
+        proc = subprocess.run(
+            ["git", "clone", "--depth", "1", url, str(dest)],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+    except subprocess.TimeoutExpired as exc:
+        # A stalled git protocol must not block URL input forever. The tarball
+        # fallback below uses a different HTTPS endpoint and is bounded too.
+        def _text(value) -> str:
+            if isinstance(value, bytes):
+                return value.decode("utf-8", "replace")
+            return str(value or "")
+
+        proc = subprocess.CompletedProcess(
+            args=["git", "clone", url],
+            returncode=124,
+            stdout=_text(exc.stdout),
+            stderr=_text(exc.stderr) + "\ngit clone timed out after 120s",
+        )
     if proc.returncode == 0 and (dest / ".git").exists() and any(dest.iterdir()):
         commit = subprocess.run(
             ["git", "-C", str(dest), "rev-parse", "HEAD"], capture_output=True, text=True
@@ -234,11 +258,13 @@ def _prepare_harness(recipe: Recipe, workdir: Path) -> Recipe:
 
 
 def _with_target(claims: list[Claim], recipe: Recipe) -> list[Claim]:
-    """Attach the recipe's declared target when table extraction found nothing.
+    """Attach the recipe's declared target alongside extracted claims.
 
     Some papers put datasets in the columns and metrics in the caption (GLUE
     tables are the classic case), so a purely automatic extractor cannot see the
     claim. A recipe may state it explicitly - and must state where it came from.
+    An explicit target is authoritative: an unrelated auto-extracted claim of
+    the same metric must not suppress it.
     """
     target = recipe.target or {}
     value = str(target.get("value") or "").strip()
@@ -247,10 +273,18 @@ def _with_target(claims: list[Claim], recipe: Recipe) -> list[Claim]:
     metric = str(target.get("metric") or recipe.metric)
     canonical = metric_canonical(metric) or metric
     for claim in claims:
-        if claim.role == "paper" and claim.metric == canonical:
+        if (
+            claim.role == "paper"
+            and claim.metric == canonical
+            and str(claim.value).strip() == value
+        ):
             return claims
+    used = {claim.id for claim in claims}
+    index = 1
+    while f"T{index:02d}" in used:
+        index += 1
     claim = Claim(
-        id="T01",
+        id=f"T{index:02d}",
         metric=canonical,
         raw_metric=str(target.get("raw_metric") or metric),
         value=value,
@@ -266,6 +300,19 @@ def _with_target(claims: list[Claim], recipe: Recipe) -> list[Claim]:
         ],
     )
     return [claim] + claims
+
+
+def _select_claims(claims: list[Claim], recipe: Recipe) -> list[Claim]:
+    """Keep only the claim ids a reviewed recipe explicitly selects.
+
+    Automatic table extraction can produce plausible-looking false positives
+    (for example speed-up ratios printed under an accuracy arrow). A curated
+    recipe can name the exact claim ids it trusts via ``claim_ids``.
+    """
+    wanted = list(getattr(recipe, "claim_ids", None) or [])
+    if not wanted:
+        return claims
+    return [claim for claim in claims if claim.id in wanted]
 
 
 def plan_case(
@@ -321,6 +368,7 @@ def run_case(
     settings: Settings | None = None,
     recipe_dict: dict | None = None,
     data_root: str = "",
+    reuse_host_env: bool = False,
 ) -> RunAssessment:
     """Acquire, plan, execute, audit, compare, and score one paper/release pair.
 
@@ -402,7 +450,12 @@ def run_case(
         domain_profile = adapter.identify(doc, scan)
         recipe = adapter.augment_recipe(recipe, domain_profile)
 
-    claims = _with_target(claims, recipe)
+    if reuse_host_env:
+        recipe.env = dict(recipe.env or {})
+        recipe.env.setdefault("PYTHONPATH", _host_site_packages())
+        plan += "\n  env      : reuse host site-packages (--reuse-host-env)"
+
+    claims = _select_claims(_with_target(claims, recipe), recipe)
     # The execution path used to leave every claim at level X, which made RC17
     # report "no code counterpart" even for a run that had just matched the
     # claim. Link the paper claims to the same repository evidence the static
@@ -410,6 +463,12 @@ def run_case(
     smoke = run_smoke(scan)
     link_claims(claims, scan, smoke)
     recipe = _prepare_harness(recipe, repo_path)
+
+    # If the user supplied --data in a directory different from where the code
+    # reads data, link the code-expected path to the user's data before running.
+    # This happens only on the execution path, never during --plan-only.
+    for note in align_user_data_paths(repo_path, data_root, doc, scan):
+        plan += "\n  " + note
 
     seed_summary: SeedSummary | None = None
     if recipe.seeds:

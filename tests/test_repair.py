@@ -40,6 +40,19 @@ class TestPlan(unittest.TestCase):
         self.assertTrue(Path(action.patch_path).exists())
         self.assertTrue(Path(action.backup_path).exists())
 
+    def test_version_satisfies_error_is_also_unpinned(self):
+        run = _failed(
+            "ENV_CONFLICT",
+            "ERROR: Could not find a version that satisfies the requirement numpy==1.16.5",
+        )
+        action = plan_repair(run, self.repo, RepairPolicy(), self.repo / "repairs")
+        self.assertIsNotNone(action)
+        self.assertEqual(action.strategy, "unpin")
+        self.assertNotIn(
+            "numpy==1.16.5",
+            (self.repo / "requirements.txt").read_text(encoding="utf-8"),
+        )
+
     def test_restore_puts_the_file_back(self):
         run = _failed("ENV_CONFLICT", "No matching distribution found for numpy==1.16.5")
         action = plan_repair(run, self.repo, RepairPolicy(), self.repo / "repairs")
@@ -68,6 +81,22 @@ class TestPlan(unittest.TestCase):
         self.assertIsNotNone(action)
         self.assertEqual(action.strategy, "install_module")
         self.assertEqual(action.recipe_patch["install"], ["{pip} install scikit-learn"])
+
+    def test_missing_vcs_metadata_declares_neutral_version(self):
+        run = _failed(
+            "COMMAND_FAILED",
+            "setuptools-scm error: source tarballs don't contain the necessary metadata",
+        )
+        action = plan_repair(run, self.repo, RepairPolicy(), self.repo / "repairs")
+        self.assertIsNotNone(action)
+        self.assertEqual(action.strategy, "pretend_version")
+        self.assertEqual(
+            action.recipe_patch["env"]["SETUPTOOLS_SCM_PRETEND_VERSION"], "0.0.0"
+        )
+        patched = _apply_patch(
+            Recipe(name="t", eval_cmd="{python} main.py"), action.recipe_patch
+        )
+        self.assertEqual(patched.env["SETUPTOOLS_SCM_PRETEND_VERSION"], "0.0.0")
 
     def test_timeout_extends_the_budget(self):
         run = _failed("TIMEOUT", "command timed out after 10 minutes")

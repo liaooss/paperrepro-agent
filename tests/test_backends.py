@@ -178,7 +178,7 @@ class TestLocalVenvEnsurepipQuirk(unittest.TestCase):
         self.assertEqual(env["MPLCONFIGDIR"], str(out / ".mpl-cache"))
         self.assertEqual(env["HF_HOME"], str(out / ".hf-cache"))
         self.assertEqual(env["TORCH_HOME"], str(out / ".torch-cache"))
-        self.assertTrue(env["UV_CACHE_DIR"].endswith(".uv-cache"))
+        self.assertEqual(Path(env["UV_CACHE_DIR"]), out.parent / ".uv-cache")
         self.assertTrue(Path(env["UV_CACHE_DIR"]).is_dir())
         self.assertEqual(env["UV_LINK_MODE"], "copy")
 

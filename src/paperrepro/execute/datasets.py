@@ -27,6 +27,7 @@ __all__ = [
     "describe_datasets",
     "resolve_dataset_plan",
     "filter_sources_for_user_data",
+    "align_user_data_paths",
 ]
 
 # Only these hosts are accepted. A download command is generated from text the
@@ -164,6 +165,50 @@ def _is_vendored_ref(ref: str) -> bool:
     return any(part in normalized for part in _VENDORED_EVIDENCE_PARTS)
 
 
+# String literals in code that look like filesystem paths (quoted).
+_PATH_LITERAL = re.compile(r"""["']([^"'\n]{2,160})["']""")
+# Fragments that are not real data roots.
+_NON_DATA_PATH = re.compile(r"(?:^~|://|\.py$|\.json$|\.yaml$|\.yml$|\.txt$|\.md$|site-packages)", re.IGNORECASE)
+
+
+def _dataset_dest_from_code(scan: RepoScan, dataset: str, expect: str = "") -> str:
+    """Infer where a dataset should be placed from paths written in the code.
+
+    Research code usually names the data root right next to the dataset, e.g.
+    ``base_dir = 'datasets/TSB-AD-U/'`` or ``data_dir = './data/cifar10'``.
+    When a path literal contains the dataset name (or the archive's expected
+    folder name), its parent directory is where the code actually reads from,
+    so downloads should land there. Returns "" when nothing defensible is found.
+    """
+    alias_set = {a.lower() for a in DATASET_SYNONYMS.get(dataset, (dataset,))}
+    alias_set.add(dataset.lower())
+    if expect:
+        alias_set.add(expect.lower())
+    # Skip vendored demo/tutorial code: its paths are not the release's data.
+    for f in scan.code_files():
+        if _is_vendored_ref(f.path):
+            continue
+        for match in _PATH_LITERAL.finditer(f.text or ""):
+            raw = match.group(1).strip()
+            if _NON_DATA_PATH.search(raw):
+                continue
+            # Absolute paths cannot be safely rebased under the repo root:
+            # `repo_root / "E:/data"` yields a bogus path. Skip them so callers
+            # never build a link or cache lookup at a nonsense location.
+            if re.match(r"^[A-Za-z]:", raw) or raw.startswith("/"):
+                continue
+            normalized = raw.replace("\\", "/")
+            if "/" not in normalized:  # a bare name is not a useful root
+                continue
+            parts = [p for p in normalized.split("/") if p and p not in {".", ".."}]
+            for idx, part in enumerate(parts):
+                if part.lower() in alias_set and idx > 0:
+                    parent = "/".join(parts[:idx])
+                    if parent and not parent.startswith("~"):
+                        return parent
+    return ""
+
+
 def _mentioned(doc: PaperDoc, scan: RepoScan) -> dict[str, str]:
     """Canonical dataset -> evidence string, from paper text and repository.
 
@@ -242,20 +287,113 @@ def discover_dataset_sources(doc: PaperDoc, scan: RepoScan) -> list[DatasetSourc
                           source.expect, source.evidence, tuple(sorted(covers)))
         )
 
+    def with_code_dest(source: DatasetSource) -> DatasetSource:
+        dest = _dataset_dest_from_code(scan, source.dataset, source.expect)
+        if dest and dest != source.dest:
+            evidence = source.evidence + f"; dest inferred from code path ({dest})"
+            return DatasetSource(
+                source.dataset, source.url, dest, source.expect, evidence, source.covers
+            )
+        return source
+
     # Repository-declared URLs are the strongest evidence.
     texts = [scan.readme or ""]
     texts.extend(f.text for f in scan.files if f.lang in {"docs", "shell", "python"} and f.text)
     for text in texts:
         for source in _explicit_sources(text, mentioned):
-            add(source)
+            add(with_code_dest(source))
 
     # Known official sources, only for datasets actually named in the paper.
     for dataset in mentioned:
         known = _KNOWN_SOURCES.get(dataset)
         if known:
-            add(DatasetSource(dataset, known[0], known[1], known[2], f"known source for {dataset}"))
+            add(with_code_dest(DatasetSource(
+                dataset, known[0], known[1], known[2], f"known source for {dataset}"
+            )))
 
     return sources[:8]
+
+
+def _make_dir_link(link: Path, target: Path) -> str:
+    """Create a directory junction/symlink at ``link`` pointing to ``target``.
+
+    Returns a short description of what was done. Uses a junction on Windows
+    (no admin needed) and a symlink elsewhere. Never removes or overwrites an
+    existing path - callers must ensure ``link`` is absent.
+    """
+    link.parent.mkdir(parents=True, exist_ok=True)
+    if os.name == "nt":
+        import subprocess
+
+        proc = subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(link), str(target)],
+            capture_output=True,
+            # mklink prints localized text (GBK on Chinese Windows). Decoding
+            # it as strict UTF-8 raises UnicodeDecodeError, which is not an
+            # OSError and would escape the caller's handler and abort the run.
+            errors="replace",
+            text=True,
+        )
+        if proc.returncode != 0:
+            raise OSError(f"mklink /J failed: {(proc.stderr or proc.stdout or '').strip()}")
+        return f"junction {link} -> {target}"
+    link.symlink_to(target, target_is_directory=True)
+    return f"symlink {link} -> {target}"
+
+
+def align_user_data_paths(
+    repo_root: str | Path,
+    data_root: str,
+    doc: PaperDoc,
+    scan: RepoScan,
+) -> list[str]:
+    """Make code-expected data paths point at the user's data directory.
+
+    When the user supplies ``--data <dir>`` whose location differs from where
+    the code reads data (e.g. code uses ``datasets/TSB-AD-U/`` but data lives
+    in ``E:\\mydata``), create directory links so the code finds the data
+    without copying files or editing source. Safety rules:
+
+    - only acts when ``data_root`` is given and a code path was inferred;
+    - skips a code path that already exists (never overwrites real data);
+    - each inferred root is linked to the user root once.
+
+    Returns a list of human-readable notes about links created or skipped.
+    """
+    notes: list[str] = []
+    if not data_root:
+        return notes
+    root = Path(repo_root).resolve()
+    user = Path(data_root).resolve()
+    if not user.is_dir():
+        return notes
+    sources = discover_dataset_sources(doc, scan)
+    mentioned = _mentioned(doc, scan)
+    expect_by_name = {name: src.expect for src in sources for name in _source_coverage(src)}
+    linked_roots: set[str] = set()
+    for name in mentioned:
+        expect = expect_by_name.get(name, "")
+        dest = _dataset_dest_from_code(scan, name, expect)
+        if not dest or dest in linked_roots:
+            continue
+        code_path = (root / dest).resolve()
+        if code_path == user or user in code_path.parents or code_path in user.parents:
+            # Already inside the user tree; code will find data as-is.
+            linked_roots.add(dest)
+            continue
+        if code_path.exists():
+            notes.append(
+                f"data: code path '{dest}' already exists; left untouched "
+                "(place your data there or remove it to auto-link)"
+            )
+            linked_roots.add(dest)
+            continue
+        try:
+            notes.append("data: " + _make_dir_link(code_path, user))
+        except OSError as exc:
+            notes.append(f"data: could not link '{dest}' to user data: {exc}")
+        linked_roots.add(dest)
+    return notes
 
 
 def _fetch_command(source: DatasetSource) -> str:
@@ -447,9 +585,16 @@ def apply_user_data_root(
 
 
 def mark_cached_datasets(
-    records: list[DatasetRecord], sources: list[DatasetSource], repo_root: Path
+    records: list[DatasetRecord], sources: list[DatasetSource], repo_root: Path,
+    scan: RepoScan | None = None,
 ) -> tuple[list[DatasetRecord], dict[str, str]]:
-    """Mark already-downloaded archives so a later run does not refetch them."""
+    """Mark already-present datasets so a later run does not refetch them.
+
+    Besides archives downloaded from public sources, a gated/unknown dataset
+    that the user already placed at the path the code reads from is recognised
+    as locally available. That lets non-public data proceed from real local
+    evidence instead of always demanding a manual step.
+    """
     cached: dict[str, str] = {}
     for source in sources:
         path = repo_root / source.dest / source.expect
@@ -457,6 +602,42 @@ def mark_cached_datasets(
             continue
         for name in _source_coverage(source):
             cached[name] = str(path)
+
+    # Gated/unknown datasets have no download source, so look for them at the
+    # data root inferred from the code (e.g. ``datasets/mimic3/``).
+    local: dict[str, str] = {}
+    if scan is not None:
+        data_roots = set()
+        for source in sources:
+            if source.dest:
+                data_roots.add(source.dest)
+        for record in records:
+            dest = _dataset_dest_from_code(scan, record.name)
+            if dest:
+                data_roots.add(dest)
+        for data_root in data_roots:
+            base = repo_root / data_root
+            if not base.is_dir():
+                continue
+            for child in base.iterdir():
+                low = child.name.lower()
+                # A directory containing only placeholder files (.gitkeep,
+                # .DS_Store, etc.) is not evidence that data is present. A
+                # regular data file, or a dir with a real file, does count.
+                placeholders = {".gitkeep", ".keep", ".ds_store", "readme", "readme.md"}
+                if child.is_dir() and not any(
+                    p.is_file() and p.name.lower() not in placeholders
+                    for p in child.rglob("*")
+                ):
+                    continue
+                for record in records:
+                    if record.name in cached or record.name in local:
+                        continue
+                    aliases = {a.lower() for a in DATASET_SYNONYMS.get(record.name, ())}
+                    aliases.add(record.name.lower())
+                    if low in aliases:
+                        local[record.name] = str(child)
+
     updated: list[DatasetRecord] = []
     for record in records:
         if record.visibility == "public" and record.name in cached:
@@ -470,9 +651,19 @@ def mark_cached_datasets(
                     evidence=record.evidence,
                 )
             )
+        elif record.name in local:
+            updated.append(
+                DatasetRecord(
+                    name=record.name,
+                    visibility="user_provided",
+                    reason="found locally at the code's data path; no download needed",
+                    dest=local[record.name],
+                    evidence="local data directory",
+                )
+            )
         else:
             updated.append(record)
-    return updated, cached
+    return updated, {**cached, **local}
 
 
 def filter_sources_for_user_data(
@@ -500,7 +691,7 @@ def resolve_dataset_plan(
     provided: dict[str, str] = {}
     if data_root:
         records, provided = apply_user_data_root(records, Path(data_root), sources)
-    records, cached = mark_cached_datasets(records, sources, Path(scan.root))
+    records, cached = mark_cached_datasets(records, sources, Path(scan.root), scan)
     download = filter_sources_for_user_data(sources, {**cached, **provided})
     return records, download, provided, cached
 

@@ -56,6 +56,23 @@ def render_run_markdown(assessment: "RunAssessment") -> str:
     else:
         add(f"> Recommendation: **{viability.label}** · viability {viability.score:.1f}/5")
     add("")
+    add("## How to read this report")
+    add("")
+    add(
+        "- **Reproduction status** is only about whether the paper's claimed numbers "
+        "were measured under this run. It is not a judgment of the paper's quality."
+    )
+    add(
+        "- **Adoption recommendation** combines that status with execution viability "
+        "and protocol limits: a reproduced result can still be unsafe to adopt, and a "
+        "blocked run is not proof that the method is wrong."
+    )
+    add(
+        "- **Research-value evaluation** (novelty, significance, fit with your problem) "
+        "is outside this tool's evidence. The viability score below measures execution "
+        "viability, not scientific merit."
+    )
+    add("")
     if outcomes:
         counts_text = ", ".join(f"{k}:{v}" for k, v in sorted(counts.items()))
         add(f"Claims compared: {counts_text} (tolerance {assessment.recipe.tolerance_abs} points).")
@@ -349,4 +366,8 @@ def render_run_console(assessment: "RunAssessment") -> str:
     recommendation = getattr(assessment, "recommendation", None)
     if recommendation is not None:
         lines.append(f"advice    {recommendation.label}")
+    lines.append(
+        "reading   status=reproduction verdict; advice=adoption guidance; "
+        "viability is execution viability, not research value"
+    )
     return "\n".join(lines)

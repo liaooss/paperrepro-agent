@@ -7,7 +7,7 @@ from paperrepro.execute.case import RunAssessment
 from paperrepro.execute.compare import ClaimOutcome
 from paperrepro.execute.datasets import DatasetRecord
 from paperrepro.execute.recipe import Recipe
-from paperrepro.execute.report import render_run_markdown
+from paperrepro.execute.report import render_run_console, render_run_markdown
 from paperrepro.execute.runner import RunResult
 from paperrepro.execute.viability import Viability
 
@@ -55,6 +55,21 @@ class TestRunReport(unittest.TestCase):
         self.assertIn("| cifar10 | user-provided |", text)
         self.assertIn("| sst2 | public (cached) |", text)
         self.assertIn(r"E:\data\cifar10", text)
+
+    def test_report_separates_status_advice_and_research_value(self):
+        text = render_run_markdown(_assessment([], []))
+        self.assertIn("## How to read this report", text)
+        self.assertIn("**Reproduction status**", text)
+        self.assertIn("**Adoption recommendation**", text)
+        self.assertIn("**Research-value evaluation**", text)
+        self.assertIn("not a judgment of the paper's quality", text)
+        self.assertIn("not scientific merit", text)
+
+    def test_console_report_states_the_reading_contract(self):
+        text = render_run_console(_assessment([], []))
+        self.assertIn("status=reproduction verdict", text)
+        self.assertIn("advice=adoption guidance", text)
+        self.assertIn("not research value", text)
 
     def test_comparison_table_has_note_column(self):
         outcome = ClaimOutcome(

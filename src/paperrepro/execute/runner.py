@@ -54,6 +54,9 @@ FAILURE_KINDS: dict[str, list[str]] = {
         r"Temporary failure in name resolution",
         r"ConnectionError",
         r"Max retries exceeded",
+        r"Request failed after \d+ retries",
+        r"Failed to download",
+        r"operation timed out",
         r"ProxyError",
         r"SSLError",
     ],
@@ -178,7 +181,7 @@ def execute_recipe(
 
         def run_group(commands: list[str], label: str) -> bool:
             for idx, cmd in enumerate(commands, start=1):
-                r = step(cmd, f"{idx:02d}-{label}")
+                r = step(cmd, f"{idx:02d}-{label}", env=recipe.env or None)
                 if not r.ok:
                     return False
             return True

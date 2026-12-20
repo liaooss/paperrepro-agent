@@ -3,6 +3,7 @@
 import io
 import json
 import os
+import subprocess
 import tarfile
 import tempfile
 import unittest
@@ -11,8 +12,16 @@ from unittest import mock
 
 import helpers
 from paperrepro.execute.backends import Backend
-from paperrepro.execute.case import _safe_extract, fetch_paper, run_case
+from paperrepro.execute.case import (
+    _safe_extract,
+    _select_claims,
+    _with_target,
+    clone_repo,
+    fetch_paper,
+    run_case,
+)
 from paperrepro.execute.recipe import Recipe
+from paperrepro.models import Claim
 from paperrepro.execute.runner import RunResult, classify_failure, execute_recipe
 
 
@@ -52,6 +61,13 @@ class TestClassification(unittest.TestCase):
         # Both mean the paper's data/checkpoint cannot be obtained.
         kind, line = classify_failure("urllib.error.HTTPError: HTTP Error 404: Not Found")
         self.assertEqual(kind, "DATA_UNAVAILABLE")
+        self.assertTrue(line)
+
+    def test_download_timeout_is_network_failure(self):
+        kind, line = classify_failure(
+            "error: Failed to download `numpy==2.5.5` cause: operation timed out"
+        )
+        self.assertEqual(kind, "NETWORK")
         self.assertTrue(line)
 
     def test_permission_error_is_not_data_unavailable(self):
@@ -269,6 +285,85 @@ class TestAcquisitionSafety(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     _safe_extract(tar, Path(tmp) / "out")
             self.assertFalse((Path(tmp) / "escape.txt").exists())
+
+
+class TestRepoAcquisition(unittest.TestCase):
+    def test_git_clone_timeout_falls_back_to_tarball(self):
+        buffer = io.BytesIO()
+        with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+            payload = b"tarball fallback"
+            info = tarfile.TarInfo("repo-main/README.md")
+            info.size = len(payload)
+            archive.addfile(info, io.BytesIO(payload))
+
+        class Response(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "repo"
+            with mock.patch(
+                "subprocess.run",
+                side_effect=subprocess.TimeoutExpired(["git", "clone"], 120),
+            ), mock.patch(
+                "urllib.request.urlopen", return_value=Response(buffer.getvalue())
+            ):
+                path = clone_repo("https://github.com/octo/repo.git", dest)
+            self.assertTrue((path / "README.md").read_bytes().startswith(b"tarball"))
+            self.assertTrue((path / ".paperrepro-commit").read_text().startswith("tarball:"))
+
+
+class TestTargetClaim(unittest.TestCase):
+    def test_explicit_target_survives_unrelated_auto_claim(self):
+        claims = [
+            Claim(id="C01", metric="accuracy", raw_metric="2-hop Acc.", value="10.0")
+        ]
+        recipe = Recipe(
+            name="demo",
+            eval_cmd="{python} main.py",
+            target={"metric": "accuracy", "value": "81.0", "source": "Table 2"},
+        )
+        merged = _with_target(claims, recipe)
+        self.assertEqual(len(merged), 2)
+        self.assertEqual(merged[0].value, "81.0")
+        self.assertEqual(merged[0].role, "paper")
+        self.assertEqual(merged[0].id, "T01")
+
+    def test_identical_target_is_not_duplicated(self):
+        claims = [
+            Claim(id="T01", metric="accuracy", raw_metric="Accuracy", value="81.0")
+        ]
+        recipe = Recipe(
+            name="demo",
+            eval_cmd="{python} main.py",
+            target={"metric": "accuracy", "value": "81.0"},
+        )
+        self.assertEqual(_with_target(claims, recipe), claims)
+
+    def test_target_id_avoids_existing_table_ids(self):
+        claims = [
+            Claim(id="T01", metric="f1", raw_metric="F1", value="0.5"),
+            Claim(id="T02", metric="accuracy", raw_metric="Acc", value="10.0"),
+        ]
+        recipe = Recipe(
+            name="demo",
+            eval_cmd="{python} main.py",
+            target={"metric": "accuracy", "value": "81.0"},
+        )
+        merged = _with_target(claims, recipe)
+        self.assertEqual(merged[0].id, "T03")
+
+    def test_claim_ids_filter_out_auto_extracted_noise(self):
+        claims = [
+            Claim(id="T01", metric="accuracy", raw_metric="Accuracy", value="81.0"),
+            Claim(id="C01", metric="accuracy", raw_metric="2-hop Acc.", value="10.0"),
+        ]
+        recipe = Recipe(name="demo", eval_cmd="{python} main.py", claim_ids=["T01"])
+        selected = _select_claims(claims, recipe)
+        self.assertEqual([claim.id for claim in selected], ["T01"])
 
 
 if __name__ == "__main__":

@@ -62,8 +62,9 @@ def _all_aliases() -> list[str]:
     aliases: set[str] = set()
     for values in METRIC_SYNONYMS.values():
         aliases.update(values)
-    # Longest first so "top-1 accuracy" wins over "acc".
-    return sorted(aliases, key=len, reverse=True)
+    # Longest first so "top-1 accuracy" wins over "acc". Alphabetical tie-break
+    # keeps results deterministic across processes with hash randomisation.
+    return sorted(aliases, key=lambda alias: (-len(alias), alias))
 
 
 _ALIASES = _all_aliases()
@@ -90,7 +91,153 @@ def _dataset_from(header: str, caption: str, row_value: str) -> str:
     return ""
 
 
-def _claims_from_table(table: PaperTable, start: int) -> list[Claim]:
+def _clean_result_value(raw: str) -> str:
+    """Keep the mean of a cell such as ``85.5 ± 0.5 (64)``."""
+    value = raw.strip()
+    value = re.split(r"[±\u00b1]", value)[0].strip()
+    value = re.sub(r"\s*\([^)]*\)\s*$", "", value).strip()
+    value = value.replace("%", "").strip()
+    return value if is_number(value) else ""
+
+
+def _metric_from_context(doc: PaperDoc | None, table: PaperTable) -> str:
+    """Infer a metric from the table caption or its nearby prose.
+
+    HTML and PDF extractors often lose the caption entirely. The sentence that
+    introduces ``Table N`` still names the metric, e.g. "Table 3: Summary of
+    classification accuracy (%) results".
+    """
+    texts = [table.caption, table.section]
+    if doc is not None:
+        marker = re.compile(re.escape(table.id) + r"(?=\s*[:\.\u2014]|$)")
+        for body in doc.sections.values():
+            match = marker.search(body)
+            if match is None:
+                continue
+            pos = match.start()
+            next_table = re.search(r"Table\s+\d+", body[pos + len(table.id):])
+            end = pos + len(table.id) + next_table.start() if next_table else pos + 600
+            texts.append(body[pos:end])
+            break
+    for text in texts:
+        if not text:
+            continue
+        for alias in _ALIASES:
+            if alias.endswith("y"):
+                stem = re.escape(alias[:-1])
+                pattern = r"(?<![a-z0-9])" + stem + r"(?:y|ies)(?![a-z0-9])"
+            else:
+                pattern = r"(?<![a-z0-9])" + re.escape(alias) + r"(?![a-z0-9])"
+            if re.search(pattern, text, re.IGNORECASE):
+                canon = metric_canonical(alias)
+                if canon:
+                    return canon
+    return ""
+
+
+def _dataset_header_indices(header: list[str]) -> list[int]:
+    return [idx for idx, name in enumerate(header) if dataset_canonical(name)]
+
+
+def _claims_from_model_columns(
+    table: PaperTable, metric: str, start: int, doc: PaperDoc | None
+) -> list[Claim]:
+    """Datasets in rows, methods in columns (e.g. MNIST-1D Table 1)."""
+    header = table.header
+    dataset_col = -1
+    for idx, name in enumerate(header):
+        if dataset_canonical(name) or norm(name).startswith("dataset"):
+            dataset_col = idx
+            break
+    if dataset_col < 0:
+        return []
+    model_cols = [idx for idx in range(len(header)) if idx != dataset_col and header[idx].strip()]
+    if len(model_cols) < 2:
+        return []
+
+    title_key = norm_key(doc.title) if doc is not None else ""
+    claims: list[Claim] = []
+    for row in table.rows:
+        if not row or dataset_col >= len(row):
+            continue
+        label = row[dataset_col].strip()
+        dataset = _dataset_from(header[dataset_col], table.caption, label)
+        role = _row_role(label)
+        if dataset and title_key and norm_key(dataset) in title_key:
+            role = "paper"
+        for idx in model_cols:
+            if idx >= len(row):
+                continue
+            value = _clean_result_value(row[idx])
+            if not value:
+                continue
+            claims.append(
+                Claim(
+                    id=f"T{start + len(claims) + 1:02d}",
+                    metric=metric,
+                    raw_metric=header[idx],
+                    value=value,
+                    row_label=label,
+                    dataset=dataset,
+                    role=role,
+                    notes="Metric inferred from table context; methods are columns.",
+                    evidence=[
+                        Evidence(
+                            kind="paper",
+                            ref=f"{table.id} / row '{label or '?'}' / column '{header[idx]}'",
+                            text=f"{label or '?'}: {header[idx]} = {value}",
+                            detail=table.caption,
+                        )
+                    ],
+                )
+            )
+    return claims
+
+
+def _claims_from_model_rows(
+    table: PaperTable, metric: str, start: int, doc: PaperDoc | None
+) -> list[Claim]:
+    """Methods in rows, datasets in columns (e.g. GCNII/APPNP tables)."""
+    header = table.header
+    dataset_cols = _dataset_header_indices(header)
+    if not dataset_cols or 0 in dataset_cols:
+        return []
+    claims: list[Claim] = []
+    for row in table.rows:
+        if not row or not row[0].strip():
+            continue
+        label = row[0].strip()
+        role = _row_role(label)
+        for idx in dataset_cols:
+            if idx >= len(row):
+                continue
+            value = _clean_result_value(row[idx])
+            if not value:
+                continue
+            claims.append(
+                Claim(
+                    id=f"T{start + len(claims) + 1:02d}",
+                    metric=metric,
+                    raw_metric=table.caption or f"{metric} from {table.id}",
+                    value=value,
+                    row_label=label,
+                    dataset=dataset_canonical(header[idx]) or "",
+                    role=role,
+                    notes="Metric inferred from table context; datasets are columns.",
+                    evidence=[
+                        Evidence(
+                            kind="paper",
+                            ref=f"{table.id} / row '{label}' / column '{header[idx]}'",
+                            text=f"{label}: {header[idx]} = {value}",
+                            detail=table.caption,
+                        )
+                    ],
+                )
+            )
+    return claims
+
+
+def _claims_from_table(table: PaperTable, start: int, doc: PaperDoc | None = None) -> list[Claim]:
     header = table.header
     if not header:
         return []
@@ -105,7 +252,12 @@ def _claims_from_table(table: PaperTable, start: int) -> list[Claim]:
         if canon:
             metric_cols.append((idx, canon))
     if not metric_cols:
-        return []
+        metric = _metric_from_context(doc, table)
+        if not metric:
+            return []
+        return _claims_from_model_rows(table, metric, start, doc) or _claims_from_model_columns(
+            table, metric, start, doc
+        )
 
     label_col = 0 if not any(idx == 0 for idx, _ in metric_cols) else -1
     claims: list[Claim] = []
@@ -116,11 +268,8 @@ def _claims_from_table(table: PaperTable, start: int) -> list[Claim]:
         for idx, canon in metric_cols:
             if idx >= len(row):
                 continue
-            value = row[idx].strip()
-            # Strip confidence intervals such as "72.3 ± 0.4" but keep the mean.
-            value = re.split(r"[±\u00b1]", value)[0].strip()
-            value = value.replace("%", "").strip()
-            if not is_number(value):
+            value = _clean_result_value(row[idx])
+            if not value:
                 continue
             dataset = ""
             if dataset_col >= 0 and dataset_col < len(row):
@@ -258,7 +407,7 @@ def extract_claims(doc: PaperDoc) -> list[Claim]:
     """Build the claim ledger for a paper, table claims first."""
     claims: list[Claim] = []
     for table in doc.tables:
-        claims.extend(_claims_from_table(table, len(claims)))
+        claims.extend(_claims_from_table(table, len(claims), doc))
     claims.extend(_claims_from_text(doc, len(claims)))
 
     # De-duplicate on (metric, value, dataset).

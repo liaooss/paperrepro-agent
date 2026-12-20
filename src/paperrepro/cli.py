@@ -136,6 +136,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="disable bounded repair of environment failures (dead pins, missing directories)",
     )
+    rp.add_argument(
+        "--reuse-host-env",
+        action="store_true",
+        help="reuse the host interpreter's site-packages instead of installing fresh dependencies",
+    )
     rp.add_argument("--out", default="", help="output directory (default: runs/<recipe-name>)")
     rp.add_argument("--backend", default="local", choices=["local", "conda", "docker"])
     rp.add_argument("--limit-minutes", type=int, default=None, help="hard wall-clock cap")
@@ -243,6 +248,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                 autonomous=not args.manual,
                 settings=settings,
                 data_root=data_root,
+                reuse_host_env=args.reuse_host_env,
                 max_repairs=settings.autonomy_max_repairs if not args.manual else MAX_ATTEMPTS,
                 **kwargs,
             )
@@ -261,6 +267,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                     "recipe": args.recipe,
                     "auto": args.auto,
                     "data": data_root,
+                    "reuse_host_env": args.reuse_host_env,
                 },
             )
 

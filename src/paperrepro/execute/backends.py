@@ -130,10 +130,12 @@ class Backend:
         run_dir = self.artifacts.parent
         tmp = run_dir / ".paperrepro-tmp"
         tmp.mkdir(parents=True, exist_ok=True)
-        # Share the uv download cache across runs under the same output root;
-        # otherwise every reproduction re-downloads large wheels after a flaky
-        # network hiccup.
-        cache_root = self.artifacts.parents[2] if len(self.artifacts.parents) > 2 else run_dir
+        # Share the uv download cache across sibling runs; otherwise every
+        # reproduction re-downloads large wheels after a flaky network hiccup.
+        # `parents[2]` could land above the workspace for a shallow output
+        # root, where the sandbox denies writes; one level up is still shared
+        # but stays inside the user-selected output area.
+        cache_root = self.artifacts.parents[1] if len(self.artifacts.parents) > 1 else run_dir
         uv_cache = cache_root / ".uv-cache"
         uv_cache.mkdir(parents=True, exist_ok=True)
         return {
