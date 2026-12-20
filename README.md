@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
 
-给定一篇论文和代码仓库，PaperRepro 自动准备环境、运行实验、比对数字，并生成一份可追溯的报告——每个数字都能对应到具体的命令和日志行。当前版本 **0.21.3**，441 个测试通过。
+给定一篇论文和代码仓库，PaperRepro 自动准备环境、运行实验、比对数字，并生成一份可追溯的报告——每个数字都能对应到具体的命令和日志行。当前版本 **0.21.4**，446 个测试通过。
 
 ## 它能做什么
 
@@ -65,6 +65,8 @@ metrics   accuracy=0.9106
 claims    MATCH:1
 viability 4.3/5  use as a baseline
 time      0.6 min   disk 1.7 GB
+advice    use as a baseline
+reading   status=reproduction verdict; advice=adoption guidance; viability is execution viability, not research value
 ```
 
 结果写入 `runs/<名称>/`，核心文件：`run_report.md`（完整报告）、`results.json`（结构化结果）、`evaluation.md`（评价）、`plan.md`（命令计划）、`artifacts/*.log`（原始日志）。
@@ -87,7 +89,7 @@ paperrepro run paper.pdf --repo ./code --limit-minutes 60       # 限制时长
 
 ## 案例与基准
 
-20 个完整执行的案例，覆盖 CV、NLP、时间序列、图学习、科学 ML，例如 DistilBERT/SST-2（论文 91.3，实测 91.06）、Fashion-MNIST MLP、DLinear/ETTh1、GCN/Cora；也包含诚实失败（MIMIC-III）和外部资源阻塞（SMB LTE）。基准评测机器判定与人工标签 **20/20 一致**。案例清单见 [examples/cases/](examples/cases/)，评测见 [docs/benchmark/benchmark.md](docs/benchmark/benchmark.md)。
+20 个完整执行的案例，覆盖 CV、NLP、时间序列、图学习、科学 ML，例如 DistilBERT/SST-2（论文 91.3，实测 91.06）、Fashion-MNIST MLP、DLinear/ETTh1、GCN/Cora；也包含诚实失败（MIMIC-III）和外部资源阻塞（SMB LTE）。基准评测机器判定与人工标签 **20/20 一致**（同一分析者标注，不构成泛化正确性证明）。案例清单见 [examples/cases/](examples/cases/)，评测见 [docs/benchmark/benchmark.md](docs/benchmark/benchmark.md)。
 
 ## 用 LLM 运行（可选）
 

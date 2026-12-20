@@ -413,6 +413,34 @@ huggingface-cli download org/model --include "best_model/model_multi.pth" --loca
         finally:
             helpers.cleanup(repo)
 
+    def test_choose_metric_uses_precomputed_candidates(self):
+        from unittest import mock
+        from paperrepro.plan.infer import _choose_metric
+
+        with mock.patch("paperrepro.plan.infer.extract_claims") as extract:
+            metric, note = _choose_metric(None, None, [("accuracy", 3)])
+        self.assertEqual(metric, "accuracy")
+        self.assertEqual(note, "")
+        extract.assert_not_called()
+
+    def test_derived_metric_beats_its_base_in_a_tie(self):
+        from paperrepro.plan.infer import _choose_metric
+
+        repo = self._repo({
+            "README.md": "# demo\n",
+            "train.py": "top5_accuracy = compute_top5()\n",
+        })
+        try:
+            scan = scan_repo(repo)
+            doc = load_paper(helpers._write_paper(PAPER))
+            metric, note = _choose_metric(
+                doc, scan, [("accuracy", 2), ("top5_accuracy", 2)]
+            )
+            self.assertEqual(metric, "top5_accuracy")
+            self.assertIn("most specific", note)
+        finally:
+            helpers.cleanup(repo)
+
     def test_entry_point_without_main_guard_is_flagged(self):
         repo = self._repo({
             "README.md": "# demo\n",

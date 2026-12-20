@@ -445,7 +445,9 @@ def _metric_candidates(doc: PaperDoc) -> list[tuple[str, int]]:
     return counts.most_common()
 
 
-def _choose_metric(doc: PaperDoc, scan: RepoScan) -> tuple[str, str]:
+def _choose_metric(
+    doc: PaperDoc, scan: RepoScan, candidates: list[tuple[str, int]] | None = None
+) -> tuple[str, str]:
     """Pick the metric to reproduce, using code evidence to break paper ties.
 
     Table-heavy papers often mention several metrics equally often (e.g. four
@@ -455,7 +457,7 @@ def _choose_metric(doc: PaperDoc, scan: RepoScan) -> tuple[str, str]:
     in the repository code. Returns (metric, note) where note records the
     evidence used, or "" when there was no tie to resolve.
     """
-    candidates = _metric_candidates(doc)
+    candidates = _metric_candidates(doc) if candidates is None else candidates
     if not candidates:
         return "accuracy", "no claim extracted from the paper; defaulting to accuracy"
     top = candidates[0][1]
@@ -470,12 +472,17 @@ def _choose_metric(doc: PaperDoc, scan: RepoScan) -> tuple[str, str]:
         find_alias(code_text, alias) >= 0
         for alias in METRIC_SYNONYMS.get(name, (name,))
     )]
-    chosen = in_code[0] if in_code else tied[0]
-    if in_code:
+    # "accuracy" also matches "top5_accuracy". When a derived metric and its
+    # base metric both look computed, prefer the more specific name.
+    ranked = sorted(in_code, key=lambda name: (-len(name), name))
+    chosen = ranked[0] if ranked else tied[0]
+    if ranked:
         note = (
             f"'{chosen}' selected from a {len(tied)}-way tie using code evidence "
-            f"(metrics computed in code: {', '.join(in_code)})"
+            f"(metrics computed in code: {', '.join(ranked)})"
         )
+        if any(other != chosen and other in chosen for other in ranked):
+            note += "; overlapping metric names, kept the most specific"
     else:
         note = (
             f"top {len(tied)} metrics tied with no code evidence; kept '{chosen}' "
@@ -492,8 +499,9 @@ def infer_recipe(
     candidates = _candidate_commands(scan)
     if not candidates:
         raise PlanError(
-            "no runnable entry point found: the README contains no `python ...` command and no "
-            "script with a __main__ guard exists. Write a recipe by hand (--recipe)."
+            "no runnable entry point found: no README `python ...` command, packaging console "
+            "script, Makefile target, --config script, __main__ guard or train/eval-like code "
+            "was found. Write a recipe by hand (--recipe)."
         )
 
     eval_cmd, target, source = candidates[0]
@@ -535,7 +543,7 @@ def infer_recipe(
 
     candidates = _metric_candidates(doc)
     if candidates:
-        metric, tie_note = _choose_metric(doc, scan)
+        metric, tie_note = _choose_metric(doc, scan, candidates)
         # Show the ranked candidates with counts so a reviewer can tell whether
         # the winner is dominant or an artefact of table frequency. A tie is
         # resolved automatically with code evidence; the note records how.

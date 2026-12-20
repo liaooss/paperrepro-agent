@@ -6,7 +6,7 @@ Last run: 2026-12-20, local Windows 11 / Python 3.15.2, and GitHub Actions
 ## Summary
 
 ```
-Ran 441 tests in ~23s
+Ran 446 tests in ~23s
 OK
 ```
 
@@ -30,7 +30,7 @@ case.
 |---|---|---|
 | Text and metric vocabulary | 10 | header -> canonical metric, aliases, number parsing, word boundaries |
 | Paper ingest | 16 | LaTeX tables and sections, Markdown tables, HTML headings/tables, error paths |
-| Claim extraction | 20 | table layouts, metric from context, roles, dataset, speed-up filtering, real-paper fixtures |
+| Claim extraction | 23 | table layouts, metric order, split/raw metric, roles, speed-up filtering, real-paper fixtures |
 | Repository scan | 14 | entry points, manifests, readme, seeds, absolute paths, checkpoint refs |
 | Claim alignment | 6 | E1/E2/E3/X decisions, actionable gaps, literal-value evidence |
 | Risk rules | 12 | catalogue integrity, individual rules, no false blockers on the demo release |
@@ -45,7 +45,7 @@ case.
 | Metric parsing | 6 | regex precedence, JSON lines, generic scan, percent conversion |
 | Comparison | 10 | fraction/point normalisation in both directions, MATCH/CLOSE/MISMATCH/NOT_RUN |
 | Viability | 6 | dimension completeness, penalties, missing-asset verdict |
-| Planning | 23 | root-only manifests, guard/CUDA warnings, setup rejection, notebook metric tie-break |
+| Planning | 25 | root-only manifests, guard/CUDA warnings, setup rejection, notebook and derived metric tie-break |
 | Consistency audit | 16 | config and AST defaults, ten families, both-side evidence |
 | Reproduction status | 7 | five states and their boundaries |
 | Orchestrator | 17 | 12 states, transitions, persistence, events, retries, pause/resume, BLOCKED |

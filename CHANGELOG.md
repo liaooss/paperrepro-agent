@@ -4,6 +4,26 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.21.4] - 2026-12-20
+
+Polishes metric selection, inferred claim evidence, and documentation.
+
+### Fixed
+
+- Metric inference from table captions now follows the order metrics are
+  written, so "F1 and accuracy" selects F1 instead of the longest alias.
+- Inferred table claims now carry `split` and a human-readable `raw_metric`
+  from the surrounding prose instead of a synthetic `accuracy from Table N`.
+- When no row can be attributed to the paper, baselines are no longer all
+  promoted to `paper`; only a single unlabelled row group is treated as the
+  paper's own result.
+- Planning extracts claims once and passes the ranked candidates to the metric
+  tie-break; derived metrics such as `top5_accuracy` are preferred over their
+  base metric when both appear in code.
+- README console output, benchmark caveat, Python 3.13 classifier and the
+  `PlanError` message now match the current behaviour.
+- Full suite: 446 tests pass.
+
 ## [0.21.3] - 2026-12-20
 
 Closes the remaining review findings from the 0.21.0 series.

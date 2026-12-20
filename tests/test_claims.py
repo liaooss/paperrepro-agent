@@ -145,6 +145,53 @@ class TestInferredTableMetrics(unittest.TestCase):
         )
         self.assertFalse(any(c.row_label == "MNIST" and c.role == "paper" for c in claims))
 
+    def test_first_mentioned_metric_wins_in_context(self):
+        doc = PaperDoc(
+            path="multi.html",
+            format="html",
+            title="A Method",
+            sections={"Results": "Table 1: We report F1 and accuracy on the test set."},
+            tables=[PaperTable(id="Table 1", header=["Ours", "Cora"], rows=[["81.0", "80.0"]])],
+        )
+        claims = extract_claims(doc)
+        self.assertTrue(any(c.metric == "f1" for c in claims))
+        self.assertFalse(any(c.metric == "accuracy" for c in claims))
+
+    def test_inferred_table_keeps_split_and_context_metric(self):
+        doc = PaperDoc(
+            path="split.html",
+            format="html",
+            title="A Graph Model",
+            sections={"Results": "Table 3: Test accuracy (%) on Cora."},
+            tables=[
+                PaperTable(
+                    id="Table 3",
+                    header=["Method", "Cora"],
+                    rows=[["Ours", "85.5"]],
+                )
+            ],
+        )
+        claims = extract_claims(doc)
+        self.assertTrue(any(c.split == "test" for c in claims))
+        self.assertTrue(any(c.raw_metric != "accuracy from Table 3" for c in claims))
+
+    def test_ambiguous_rows_are_not_all_promoted_to_paper(self):
+        doc = PaperDoc(
+            path="ambiguous.html",
+            format="html",
+            title="Graph Models Revisited",
+            sections={"Results": "Table 1: Test accuracy (%) on Cora."},
+            tables=[
+                PaperTable(
+                    id="Table 1",
+                    header=["Method", "Cora"],
+                    rows=[["GCN", "81.5"], ["GCNII", "85.5"]],
+                )
+            ],
+        )
+        claims = extract_claims(doc)
+        self.assertFalse(any(c.row_label == "GCN" and c.role == "paper" for c in claims))
+
     def test_single_method_column_table_is_extracted(self):
         doc = PaperDoc(
             path="single.html",

@@ -136,13 +136,8 @@ def _clean_result_value(raw: str) -> str:
     return value if is_number(value) else ""
 
 
-def _metric_from_context(doc: PaperDoc | None, table: PaperTable) -> str:
-    """Infer a metric from the table caption or its nearby prose.
-
-    HTML and PDF extractors often lose the caption entirely. The sentence that
-    introduces ``Table N`` still names the metric, e.g. "Table 3: Summary of
-    classification accuracy (%) results".
-    """
+def _context_texts(doc: PaperDoc | None, table: PaperTable) -> list[str]:
+    """Caption, section and every prose snippet that introduces the table."""
     texts = [table.caption, table.section]
     if doc is not None:
         marker = re.compile(re.escape(table.id) + r"(?=\s*[:\.\u2014]|$)")
@@ -158,20 +153,58 @@ def _metric_from_context(doc: PaperDoc | None, table: PaperTable) -> str:
                 snippet = body[pos:end]
                 if snippet not in texts:
                     texts.append(snippet)
-    for text in texts:
+    return texts
+
+
+def _alias_pattern(alias: str) -> str:
+    if alias.endswith("y"):
+        stem = re.escape(alias[:-1])
+        return r"(?<![a-z0-9])" + stem + r"(?:y|ies)(?![a-z0-9])"
+    return r"(?<![a-z0-9])" + re.escape(alias) + r"(?![a-z0-9])"
+
+
+def _split_from(text: str) -> str:
+    for hint in _SPLIT_HINTS:
+        if re.search(r"(?<![a-z0-9])" + re.escape(hint) + r"(?![a-z0-9])", text or "", re.I):
+            return hint
+    return ""
+
+
+def _metric_from_context(doc: PaperDoc | None, table: PaperTable) -> str:
+    """Infer a metric from the table caption or its nearby prose.
+
+    When several metrics are named, the one written first wins; alias length
+    only breaks ties at the same position. A caption saying "F1 and accuracy"
+    therefore selects F1, not accuracy merely because the alias is longer.
+    """
+    hits: list[tuple[int, int, str]] = []
+    for text in _context_texts(doc, table):
         if not text:
             continue
         for alias in _ALIASES:
-            if alias.endswith("y"):
-                stem = re.escape(alias[:-1])
-                pattern = r"(?<![a-z0-9])" + stem + r"(?:y|ies)(?![a-z0-9])"
-            else:
-                pattern = r"(?<![a-z0-9])" + re.escape(alias) + r"(?![a-z0-9])"
-            if re.search(pattern, text, re.IGNORECASE):
-                canon = metric_canonical(alias)
-                if canon:
-                    return canon
-    return ""
+            match = re.search(_alias_pattern(alias), text, re.IGNORECASE)
+            if match is None:
+                continue
+            canon = metric_canonical(alias)
+            if canon:
+                hits.append((match.start(), -len(alias), canon))
+    if not hits:
+        return ""
+    return min(hits, key=lambda hit: (hit[0], hit[1]))[2]
+
+
+def _metric_context_text(doc: PaperDoc | None, table: PaperTable, metric: str) -> str:
+    """A short, human-readable phrase that names the inferred metric."""
+    for text in _context_texts(doc, table):
+        if not text:
+            continue
+        if any(
+            re.search(_alias_pattern(alias), text, re.IGNORECASE)
+            and metric_canonical(alias) == metric
+            for alias in _ALIASES
+        ):
+            return text.strip()[:200]
+    return metric
 
 
 def _dataset_header_indices(header: list[str]) -> list[int]:
@@ -200,6 +233,7 @@ def _claims_from_model_columns(
         return []
 
     title = doc.title if doc is not None else ""
+    contexts = _context_texts(doc, table)
     claims: list[Claim] = []
     for row in table.rows:
         if not row or dataset_col >= len(row):
@@ -225,6 +259,7 @@ def _claims_from_model_columns(
                     value=value,
                     row_label=label,
                     dataset=dataset,
+                    split=_split_from(header[idx] + " " + " ".join(contexts)),
                     role=role,
                     notes="Metric inferred from table context; methods are columns.",
                     evidence=[
@@ -248,6 +283,8 @@ def _claims_from_model_rows(
     dataset_cols = _dataset_header_indices(header)
     if not dataset_cols or 0 in dataset_cols:
         return []
+    raw_metric = _metric_context_text(doc, table, metric)
+    split = _split_from(" ".join(_context_texts(doc, table)))
     claims: list[Claim] = []
     for row in table.rows:
         if not row or not row[0].strip():
@@ -264,10 +301,11 @@ def _claims_from_model_rows(
                 Claim(
                     id=f"T{start + len(claims) + 1:02d}",
                     metric=metric,
-                    raw_metric=table.caption or f"{metric} from {table.id}",
+                    raw_metric=raw_metric,
                     value=value,
                     row_label=label,
                     dataset=dataset_canonical(header[idx]) or "",
+                    split=split,
                     role=role,
                     notes="Metric inferred from table context; datasets are columns.",
                     evidence=[
@@ -324,11 +362,7 @@ def _claims_from_table(table: PaperTable, start: int, doc: PaperDoc | None = Non
                 dataset = _dataset_from(header[dataset_col], table.caption, row[dataset_col])
             if not dataset:
                 dataset = _dataset_from(header[idx], table.caption, "")
-            split = ""
-            for hint in _SPLIT_HINTS:
-                if hint in norm(header[idx]) or hint in norm(table.caption):
-                    split = hint
-                    break
+            split = _split_from(header[idx] + " " + table.caption)
             claims.append(
                 Claim(
                     id=f"T{start + len(claims) + 1:02d}",
@@ -470,10 +504,18 @@ def extract_claims(doc: PaperDoc) -> list[Claim]:
 
     _mark_paper_rows(doc, unique)
     if not any(c.role == "paper" for c in unique):
-        # No row was marked "ours"; assume the table's own numbers are the claim.
-        for claim in unique:
-            claim.role = "paper"
-            claim.row_label = claim.row_label or "(paper)"
+        # A single unlabelled row group can safely be treated as the paper's
+        # own result. Several named methods with no recognised author name are
+        # ambiguous: promote all of them would mix baselines into the claim
+        # ledger, so leave them as reference evidence instead.
+        labels = {
+            claim.row_label for claim in unique
+            if claim.row_label and claim.row_label not in {"(in-text)", "(paper)"}
+        }
+        if len(labels) <= 1:
+            for claim in unique:
+                claim.role = "paper"
+                claim.row_label = claim.row_label or "(paper)"
 
     ordered = _renumber(unique)
     return _renumber(_cap_claims(ordered, MAX_CLAIMS))
