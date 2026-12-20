@@ -143,6 +143,49 @@ class TestInferredTableMetrics(unittest.TestCase):
         self.assertTrue(
             any(c.value == "94" and c.row_label == "MNIST-1D" and c.role == "paper" for c in claims)
         )
+        self.assertFalse(any(c.row_label == "MNIST" and c.role == "paper" for c in claims))
+
+    def test_single_method_column_table_is_extracted(self):
+        doc = PaperDoc(
+            path="single.html",
+            format="html",
+            title="A Method for Small Data",
+            sections={"Results": "Table 2: Test accuracy (%) on benchmark datasets."},
+            tables=[
+                PaperTable(
+                    id="Table 2",
+                    header=["Dataset", "Ours"],
+                    rows=[["CIFAR-10", "95.3"], ["MNIST", "99.1"]],
+                )
+            ],
+        )
+        claims = extract_claims(doc)
+        self.assertTrue(
+            any(
+                c.metric == "accuracy" and c.value == "95.3" and c.role == "paper"
+                for c in claims
+            )
+        )
+
+    def test_metric_context_can_come_from_a_later_section(self):
+        doc = PaperDoc(
+            path="repeat.html",
+            format="html",
+            title="A Graph Model",
+            sections={
+                "Introduction": "Table 3 illustrates the pipeline in the appendix.",
+                "Results": "Table 3: classification accuracy (%) results.",
+            },
+            tables=[
+                PaperTable(
+                    id="Table 3",
+                    header=["Method", "Cora"],
+                    rows=[["Ours", "85.5"]],
+                )
+            ],
+        )
+        claims = extract_claims(doc)
+        self.assertTrue(any(c.metric == "accuracy" and c.value == "85.5" for c in claims))
 
     def test_methods_as_rows_with_dataset_columns(self):
         doc = PaperDoc(
@@ -184,6 +227,56 @@ class TestInferredTableMetrics(unittest.TestCase):
             ],
         )
         self.assertEqual(extract_claims(doc), [])
+
+
+class TestRealPaperTableShapes(unittest.TestCase):
+    """Minimal inline tables from the four real-paper regression cases."""
+
+    def test_headline_accuracy_is_extracted(self):
+        cases = [
+            (
+                "MNIST-1D", "Table 1",
+                "Scaling Down Deep Learning with MNIST-1D",
+                "Table 1: Test accuracy (%) of common classifiers.",
+                ["Dataset", "CNN"], [["MNIST-1D", "94"]], "94", "mnist1d",
+            ),
+            (
+                "APPNP", "Table 3",
+                "Predict then Propagate: Graph Neural Networks meet Personalized PageRank",
+                "Table 3: Classification accuracy (%) results.",
+                ["Method", "Cora", "Citeseer", "Pubmed"],
+                [["APPNP", "85.09", "79.7", "90.3"]], "85.09", "cora",
+            ),
+            (
+                "SGC", "Table 2",
+                "Simplifying Graph Convolutional Networks",
+                "Table 2: Our experiments, accuracy (%) on Cora.",
+                ["Method", "Cora"], [["SGC", "81.0"]], "81.0", "cora",
+            ),
+            (
+                "GCNII", "Table 4",
+                "Simple and Deep Graph Convolutional Networks",
+                "Table 4: Classification accuracy (%) results.",
+                ["Method", "Cora"], [["GCNII", "85.5"]], "85.5", "cora",
+            ),
+        ]
+        for name, table_id, title, prose, header, rows, value, dataset in cases:
+            with self.subTest(case=name):
+                doc = PaperDoc(
+                    path=name + ".html",
+                    format="html",
+                    title=title,
+                    sections={"Results": prose},
+                    tables=[PaperTable(id=table_id, header=header, rows=rows)],
+                )
+                claims = extract_claims(doc)
+                self.assertTrue(
+                    any(
+                        c.metric == "accuracy" and c.value == value and c.dataset == dataset
+                        for c in claims
+                    ),
+                    [(c.metric, c.value, c.dataset) for c in claims],
+                )
 
 
 if __name__ == "__main__":

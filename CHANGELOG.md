@@ -4,6 +4,26 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.21.2] - 2026-12-20
+
+Tightens claim extraction and dataset inference on the cases found in review.
+
+### Fixed
+
+- Single-method tables (`Dataset | Ours`) are now extracted instead of being
+  dropped entirely.
+- A title mentioning a specific dataset no longer promotes a generic baseline
+  row to the paper's own result: MNIST-1D no longer makes MNIST rows `paper`.
+- Metric context is read from every mention of a table number, so a metric
+  named only in the Results section is no longer missed when the Introduction
+  also mentions the table.
+- Checkpoint, log and result paths are no longer inferred as dataset roots.
+- A specific dataset mention suppresses its generic prefix: MNIST-1D no longer
+  also triggers a plain MNIST download.
+- Minimal inline tables from MNIST-1D, APPNP, SGC and GCNII are now pinned as
+  regression fixtures in `tests/test_claims.py`.
+- Full suite: 433 tests pass.
+
 ## [0.21.1] - 2026-12-20
 
 Fixes four regressions found in the post-0.21.0 review.

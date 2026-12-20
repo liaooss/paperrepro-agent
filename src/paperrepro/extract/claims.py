@@ -91,6 +91,36 @@ def _dataset_from(header: str, caption: str, row_value: str) -> str:
     return ""
 
 
+def _dataset_in_title(dataset: str, title: str) -> bool:
+    """True when the title names this dataset, not merely a prefix of it.
+
+    A bare substring check marks the MNIST baseline row as the paper's own
+    result when the title says "MNIST-1D". Compare token sequences instead:
+    "MNIST-1D" matches ["mnist", "1d"], while "MNIST" does not.
+    """
+    def tokens_of(text: str) -> list[str]:
+        # Canonical names drop punctuation: mnist1d / cifar10 must still line
+        # up with the spelled MNIST-1D / CIFAR-10 in a title.
+        spaced = re.sub(r"(?<=[a-z])(?=\d)", " ", (text or "").lower())
+        return re.findall(r"[a-z0-9]+", spaced)
+
+    wanted = tokens_of(dataset)
+    tokens = tokens_of(title)
+    if not wanted:
+        return False
+    size = len(wanted)
+    for idx in range(len(tokens) - size + 1):
+        if tokens[idx:idx + size] != wanted:
+            continue
+        # A short suffix such as MNIST-1D / ImageNet-C is part of the name,
+        # not the next word. Do not treat the shorter dataset as a match.
+        after = tokens[idx + size] if idx + size < len(tokens) else ""
+        if after and len(after) <= 2:
+            continue
+        return True
+    return False
+
+
 def _clean_result_value(raw: str) -> str:
     """Keep the mean of a cell such as ``85.5 ± 0.5 (64)``."""
     value = raw.strip()
@@ -111,14 +141,17 @@ def _metric_from_context(doc: PaperDoc | None, table: PaperTable) -> str:
     if doc is not None:
         marker = re.compile(re.escape(table.id) + r"(?=\s*[:\.\u2014]|$)")
         for body in doc.sections.values():
-            match = marker.search(body)
-            if match is None:
-                continue
-            pos = match.start()
-            next_table = re.search(r"Table\s+\d+", body[pos + len(table.id):])
-            end = pos + len(table.id) + next_table.start() if next_table else pos + 600
-            texts.append(body[pos:end])
-            break
+            # A table number is often first mentioned in the Introduction
+            # without a metric ("Table 3 illustrates the pipeline"). The
+            # metric may only appear in a later Results section, so inspect
+            # every mention instead of stopping at the first one.
+            for match in marker.finditer(body):
+                pos = match.start()
+                next_table = re.search(r"Table\s+\d+", body[pos + len(table.id):])
+                end = pos + len(table.id) + next_table.start() if next_table else pos + 600
+                snippet = body[pos:end]
+                if snippet not in texts:
+                    texts.append(snippet)
     for text in texts:
         if not text:
             continue
@@ -152,10 +185,12 @@ def _claims_from_model_columns(
     if dataset_col < 0:
         return []
     model_cols = [idx for idx in range(len(header)) if idx != dataset_col and header[idx].strip()]
-    if len(model_cols) < 2:
+    # A one-method table ("Dataset | Ours") is common; it is still a valid
+    # source of claims as long as the column really is the paper's model.
+    if not model_cols:
         return []
 
-    title_key = norm_key(doc.title) if doc is not None else ""
+    title = doc.title if doc is not None else ""
     claims: list[Claim] = []
     for row in table.rows:
         if not row or dataset_col >= len(row):
@@ -163,7 +198,9 @@ def _claims_from_model_columns(
         label = row[dataset_col].strip()
         dataset = _dataset_from(header[dataset_col], table.caption, label)
         role = _row_role(label)
-        if dataset and title_key and norm_key(dataset) in title_key:
+        if dataset and _dataset_in_title(dataset, title):
+            role = "paper"
+        if len(model_cols) == 1 and _OURS.search(header[model_cols[0]]):
             role = "paper"
         for idx in model_cols:
             if idx >= len(row):

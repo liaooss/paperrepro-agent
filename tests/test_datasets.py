@@ -19,7 +19,9 @@ from threading import Thread
 import helpers
 from paperrepro.execute.datasets import (
     DatasetSource,
+    _dataset_dest_from_code,
     _make_dir_link,
+    _mentioned,
     align_user_data_paths,
     data_steps,
     describe_datasets,
@@ -54,6 +56,16 @@ class TestDiscovery(unittest.TestCase):
         finally:
             helpers.cleanup(repo)
 
+    def test_mnist1d_does_not_also_trigger_plain_mnist(self):
+        doc = _paper("We study MNIST-1D classification.")
+        repo = helpers.make_repo({"README.md": "# Repo\n"})
+        try:
+            mentioned = _mentioned(doc, scan_repo(str(repo)))
+            self.assertIn("mnist1d", mentioned)
+            self.assertNotIn("mnist", mentioned)
+        finally:
+            helpers.cleanup(repo)
+
     def test_dest_inferred_from_code_path(self):
         # Download target follows where the code reads the dataset from, not a
         # guessed conventional directory.
@@ -73,6 +85,17 @@ class TestDiscovery(unittest.TestCase):
             self.assertTrue(cifar)
             self.assertEqual(cifar[0].dest, "mydata")
             self.assertIn("code path", cifar[0].evidence)
+        finally:
+            helpers.cleanup(repo)
+
+    def test_checkpoint_path_is_not_inferred_as_data_root(self):
+        repo = helpers.make_repo({
+            "README.md": "# Repo\n",
+            "train.py": "ckpt = 'checkpoints/cifar10/best.pt'\n",
+        })
+        try:
+            scan = scan_repo(str(repo))
+            self.assertEqual(_dataset_dest_from_code(scan, "cifar10"), "")
         finally:
             helpers.cleanup(repo)
 

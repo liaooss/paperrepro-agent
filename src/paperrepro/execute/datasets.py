@@ -167,8 +167,14 @@ def _is_vendored_ref(ref: str) -> bool:
 
 # String literals in code that look like filesystem paths (quoted).
 _PATH_LITERAL = re.compile(r"""["']([^"'\n]{2,160})["']""")
-# Fragments that are not real data roots.
-_NON_DATA_PATH = re.compile(r"(?:^~|://|\.py$|\.json$|\.yaml$|\.yml$|\.txt$|\.md$|site-packages)", re.IGNORECASE)
+# Fragments that are not real data roots. Checkpoint/log/result paths name a
+# dataset too, but downloading data into them would be wrong.
+_NON_DATA_PATH = re.compile(
+    r"(?:^~|://|site-packages|tensorboard|wandb"
+    r"|\.(?:py|json|yaml|yml|txt|md|pt|pth|ckpt|bin|safetensors|h5|onnx|csv|log)$"
+    r"|(?:^|/)(?:checkpoints?|logs?|results?|outputs?|runs?)(?:/|$))",
+    re.IGNORECASE,
+)
 
 
 def _dataset_dest_from_code(scan: RepoScan, dataset: str, expect: str = "") -> str:
@@ -228,6 +234,12 @@ def _mentioned(doc: PaperDoc, scan: RepoScan) -> dict[str, str]:
             own_refs = [r for r in scan.dataset_refs[dataset] if not _is_vendored_ref(r)]
             if own_refs:
                 found[dataset] = own_refs[0]
+
+    # A more specific name subsumes its generic prefix: "MNIST-1D" must not
+    # also trigger a plain MNIST download.
+    for specific, generic in (("mnist1d", "mnist"), ("imagenet-c", "imagenet")):
+        if specific in found:
+            found.pop(generic, None)
     return found
 
 

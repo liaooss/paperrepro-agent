@@ -6,7 +6,7 @@ Last run: 2026-12-20, local Windows 11 / Python 3.15.2, and GitHub Actions
 ## Summary
 
 ```
-Ran 428 tests in ~22s
+Ran 433 tests in ~22s
 OK
 ```
 
@@ -17,11 +17,12 @@ workspace's parent directory is read-only.
 
 ## Real-case claim regression
 
-Checked against the downloaded papers in `runs/selftest-material/`: MNIST-1D
-`94`, APPNP `85.09`, SGC `81.0`, and GCNII `85.5` are all extracted as
-`accuracy`. SGC still emits eight false positives from `h-hop Acc. ↑` speed-up
-columns; the curated recipe's `claim_ids` keeps the final comparison to the
-single Cora accuracy claim, so the recorded run remains `REPRODUCED`.
+Minimal inline tables from the four real papers are pinned in
+`tests/test_claims.py`: MNIST-1D `94`, APPNP `85.09`, SGC `81.0`, and GCNII
+`85.5` are all extracted as `accuracy`. The full SGC paper table still emits
+eight false positives from `h-hop Acc. ↑` speed-up columns; the curated
+recipe's explicit target (0.21.1) keeps the final comparison to the single
+Cora accuracy claim, so the recorded run remains `REPRODUCED`.
 
 ## Coverage by area
 
@@ -29,7 +30,7 @@ single Cora accuracy claim, so the recorded run remains `REPRODUCED`.
 |---|---|---|
 | Text and metric vocabulary | 10 | header -> canonical metric, aliases, number parsing, word boundaries |
 | Paper ingest | 16 | LaTeX tables and sections, Markdown tables, HTML headings/tables, error paths |
-| Claim extraction | 16 | table layouts, metric from context, roles, dataset, prose claims, de-duplication |
+| Claim extraction | 19 | table layouts, metric from context, roles, dataset, prose claims, real-paper fixtures |
 | Repository scan | 14 | entry points, manifests, readme, seeds, absolute paths, checkpoint refs |
 | Claim alignment | 6 | E1/E2/E3/X decisions, actionable gaps, literal-value evidence |
 | Risk rules | 12 | catalogue integrity, individual rules, no false blockers on the demo release |
@@ -39,7 +40,7 @@ single Cora accuracy claim, so the recorded run remains `REPRODUCED`.
 | Recipe | 7 | validation, defaults, shipped recipe |
 | Autonomous planning | 6 | grounded LLM proposals, deterministic fallback, unsafe-command rejection, serialisation |
 | Execution runner | 22 | command order, failure classes, PDF/tar safety, target/claim_ids filtering |
-| Dataset acquisition | 22 | public downloads, user roots, verified cache, non-public detection, path inference |
+| Dataset acquisition | 24 | public downloads, user roots, verified cache, non-public detection, safe path inference |
 | Diagnosis and repair | 13 | extended taxonomy, reviewed symbol map, patch/backup/restore, api_rename |
 | Metric parsing | 6 | regex precedence, JSON lines, generic scan, percent conversion |
 | Comparison | 10 | fraction/point normalisation in both directions, MATCH/CLOSE/MISMATCH/NOT_RUN |
