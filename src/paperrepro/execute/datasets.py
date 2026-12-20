@@ -355,6 +355,22 @@ def _make_dir_link(link: Path, target: Path) -> str:
     return f"symlink {link} -> {target}"
 
 
+def _dir_has_real_file(path: Path, placeholders: set[str], limit: int = 500) -> bool:
+    """Whether a directory contains a non-placeholder file, tolerating errors."""
+    try:
+        for count, child in enumerate(path.rglob("*")):
+            if count >= limit:
+                return False
+            try:
+                if child.is_file() and child.name.lower() not in placeholders:
+                    return True
+            except OSError:
+                continue
+    except OSError:
+        return False
+    return False
+
+
 def remove_data_links(links: list[Path]) -> None:
     """Remove links created by :func:`align_user_data_paths`, never their target.
 
@@ -663,10 +679,7 @@ def mark_cached_datasets(
                 # .DS_Store, etc.) is not evidence that data is present. A
                 # regular data file, or a dir with a real file, does count.
                 placeholders = {".gitkeep", ".keep", ".ds_store", "readme", "readme.md"}
-                if child.is_dir() and not any(
-                    p.is_file() and p.name.lower() not in placeholders
-                    for p in child.rglob("*")
-                ):
+                if child.is_dir() and not _dir_has_real_file(child, placeholders):
                     continue
                 for record in records:
                     if record.name in cached or record.name in local:

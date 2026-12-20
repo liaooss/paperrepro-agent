@@ -6,7 +6,7 @@ Last run: 2026-12-20, local Windows 11 / Python 3.15.2, and GitHub Actions
 ## Summary
 
 ```
-Ran 446 tests in ~23s
+Ran 453 tests in ~23s
 OK
 ```
 
@@ -30,7 +30,7 @@ case.
 |---|---|---|
 | Text and metric vocabulary | 10 | header -> canonical metric, aliases, number parsing, word boundaries |
 | Paper ingest | 16 | LaTeX tables and sections, Markdown tables, HTML headings/tables, error paths |
-| Claim extraction | 23 | table layouts, metric order, split/raw metric, roles, speed-up filtering, real-paper fixtures |
+| Claim extraction | 24 | table layouts, metric order, split/raw metric, roles, speed-up filtering, scientific notation, repeated annotations, real-paper fixtures |
 | Repository scan | 14 | entry points, manifests, readme, seeds, absolute paths, checkpoint refs |
 | Claim alignment | 6 | E1/E2/E3/X decisions, actionable gaps, literal-value evidence |
 | Risk rules | 12 | catalogue integrity, individual rules, no false blockers on the demo release |
@@ -40,12 +40,12 @@ case.
 | Recipe | 7 | validation, defaults, shipped recipe |
 | Autonomous planning | 6 | grounded LLM proposals, deterministic fallback, unsafe-command rejection, serialisation |
 | Execution runner | 22 | command order, failure classes, PDF/tar safety, target/claim_ids filtering |
-| Dataset acquisition | 25 | public downloads, user roots, verified cache, non-public detection, safe path inference, link cleanup |
+| Dataset acquisition | 26 | public downloads, user roots, verified cache, permission-tolerant scanning, non-public detection, safe path inference, link cleanup |
 | Diagnosis and repair | 13 | extended taxonomy, reviewed symbol map, patch/backup/restore, api_rename |
 | Metric parsing | 6 | regex precedence, JSON lines, generic scan, percent conversion |
 | Comparison | 10 | fraction/point normalisation in both directions, MATCH/CLOSE/MISMATCH/NOT_RUN |
 | Viability | 6 | dimension completeness, penalties, missing-asset verdict |
-| Planning | 25 | root-only manifests, guard/CUDA warnings, setup rejection, notebook and derived metric tie-break |
+| Planning | 29 | root-only manifests, validated package/Makefile entries, module-target guard/CUDA warnings, setup rejection, notebook and derived metric tie-break |
 | Consistency audit | 16 | config and AST defaults, ten families, both-side evidence |
 | Reproduction status | 7 | five states and their boundaries |
 | Orchestrator | 17 | 12 states, transitions, persistence, events, retries, pause/resume, BLOCKED |
@@ -62,7 +62,7 @@ case.
 | Packaging | 4 | no BOM, valid TOML, entry point, python floor |
 | LLM client | 9 | settings, graceful degradation, JSON robustness, evidence-citation validation |
 | Benchmark | 4 | manifest labels, verdict precision/recall, report generation |
-| Run report | 5 | dataset inventory, claim table, status/advice/value semantics, console contract |
+| Run report | 6 | dataset inventory, claim table, status/advice/value semantics, explicit no-advice text, console contract |
 
 ## Not covered
 

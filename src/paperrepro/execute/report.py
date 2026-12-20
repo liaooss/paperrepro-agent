@@ -55,6 +55,7 @@ def render_run_markdown(assessment: "RunAssessment") -> str:
         add(f"> **Recommendation: {recommendation.label}** — {recommendation.headline}")
     else:
         add(f"> Recommendation: **{viability.label}** · viability {viability.score:.1f}/5")
+        add("> No adoption recommendation was generated; only execution viability is assessed.")
     add("")
     add("## How to read this report")
     add("")
@@ -321,6 +322,15 @@ def render_run_markdown(assessment: "RunAssessment") -> str:
         if recommendation.cost_note:
             add(f"Re-running: {recommendation.cost_note}.")
             add("")
+    else:
+        add("## Recommendation")
+        add("")
+        add(
+            "No adoption recommendation was generated for this run. The reproduction "
+            "status above reports whether the claimed numbers were measured; only "
+            "execution viability is reported below."
+        )
+        add("")
 
     add("## Viability")
     add("")
@@ -366,6 +376,8 @@ def render_run_console(assessment: "RunAssessment") -> str:
     recommendation = getattr(assessment, "recommendation", None)
     if recommendation is not None:
         lines.append(f"advice    {recommendation.label}")
+    else:
+        lines.append("advice    none generated; execution viability only")
     lines.append(
         "reading   status=reproduction verdict; advice=adoption guidance; "
         "viability is execution viability, not research value"

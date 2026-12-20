@@ -129,9 +129,19 @@ def _dataset_in_title(dataset: str, title: str) -> bool:
 
 def _clean_result_value(raw: str) -> str:
     """Keep the mean of a cell such as ``85.5 ± 0.5 (64)``."""
+    number = r"-?[\d,]+(?:\.\d+)?(?:[eE][+-]?\d+)?"
     value = raw.strip()
     value = re.split(r"[±\u00b1]", value)[0].strip()
-    value = re.sub(r"\s*\([^)]*\)\s*$", "", value).strip()
+    # A cell such as "[81.0]" wraps the value itself rather than annotating it.
+    wrapped = re.fullmatch(r"\s*[(\[]\s*(" + number + r")\s*[)\]]\s*", value)
+    if wrapped:
+        return wrapped.group(1)
+    # Repeated trailing annotations are common: "85.5 (64) (95% CI)".
+    while re.match(r"^\s*" + number, value):
+        stripped = re.sub(r"\s*[(\[]\s*[^)\]]*\s*[)\]]\s*$", "", value).strip()
+        if stripped == value:
+            break
+        value = stripped
     value = value.replace("%", "").strip()
     return value if is_number(value) else ""
 

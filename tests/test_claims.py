@@ -3,9 +3,16 @@
 import unittest
 
 import helpers
-from paperrepro.extract.claims import _ALIASES, extract_claims
+from paperrepro.extract.claims import _ALIASES, _clean_result_value, extract_claims
 from paperrepro.ingest.paper import load_paper
 from paperrepro.models import PaperDoc, PaperTable
+
+
+class TestResultCleaning(unittest.TestCase):
+    def test_scientific_notation_and_repeated_annotations(self):
+        self.assertEqual(_clean_result_value("1e-3"), "1e-3")
+        self.assertEqual(_clean_result_value("85.5 (64) (95% CI)"), "85.5")
+        self.assertEqual(_clean_result_value("[81.0]"), "81.0")
 
 
 class TestLatexClaims(unittest.TestCase):

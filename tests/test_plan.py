@@ -53,6 +53,36 @@ class TestInference(unittest.TestCase):
         finally:
             helpers.cleanup(repo)
 
+    def test_download_console_script_is_not_an_experiment_entry(self):
+        repo = self._repo({
+            "README.md": "# demo\n",
+            "pyproject.toml": (
+                "[project]\nname = 'x'\n"
+                "[project.scripts]\n"
+                "download-data = 'xcli:main'\n"
+            ),
+            "xcli.py": "def main():\n    print('download')\n",
+        })
+        try:
+            doc = load_paper(helpers._write_paper(PAPER))
+            with self.assertRaises(PlanError):
+                infer_recipe(doc, scan_repo(repo))
+        finally:
+            helpers.cleanup(repo)
+
+    def test_makefile_target_uses_word_boundaries(self):
+        repo = self._repo({
+            "README.md": "# demo\n",
+            "Makefile": "latest:\n\tpython helper.py\n",
+            "helper.py": "def load():\n    return 1\n",
+        })
+        try:
+            doc = load_paper(helpers._write_paper(PAPER))
+            with self.assertRaises(PlanError):
+                infer_recipe(doc, scan_repo(repo))
+        finally:
+            helpers.cleanup(repo)
+
     def test_nested_makefile_does_not_override_root_readme_entry(self):
         repo = self._repo({
             "README.md": "# demo\n```bash\npython foo.py\n```\n",
@@ -452,6 +482,40 @@ huggingface-cli download org/model --include "best_model/model_multi.pth" --loca
             self.assertIn("main.py", recipe.eval_cmd)
             notes = recipe.notes.split("; ")
             self.assertTrue(any("no __main__ guard" in n for n in notes))
+        finally:
+            helpers.cleanup(repo)
+
+    def test_module_entry_point_warnings_resolve_source(self):
+        repo = self._repo({
+            "README.md": "# demo\n```bash\npython -m mypkg.cli\n```\n",
+            "mypkg/cli.py": (
+                "import torch\n"
+                "device = torch.device('cuda')\n"
+                "print('start')\n"
+            ),
+        })
+        try:
+            doc = load_paper(helpers._write_paper(PAPER))
+            recipe = infer_recipe(doc, scan_repo(repo))
+            self.assertIn("-m mypkg.cli", recipe.eval_cmd)
+            notes = recipe.notes.split("; ")
+            self.assertTrue(any("no __main__ guard" in n for n in notes))
+            self.assertTrue(any("hard-codes CUDA" in n for n in notes))
+        finally:
+            helpers.cleanup(repo)
+
+    def test_package_module_entry_point_warnings_resolve_init(self):
+        repo = self._repo({
+            "README.md": "# demo\n```bash\npython -m mypkg\n```\n",
+            "mypkg/__init__.py": "device = torch.device('cuda')\nprint('start')\n",
+        })
+        try:
+            doc = load_paper(helpers._write_paper(PAPER))
+            recipe = infer_recipe(doc, scan_repo(repo))
+            self.assertIn("-m mypkg", recipe.eval_cmd)
+            notes = recipe.notes.split("; ")
+            self.assertTrue(any("no __main__ guard" in n for n in notes))
+            self.assertTrue(any("hard-codes CUDA" in n for n in notes))
         finally:
             helpers.cleanup(repo)
 

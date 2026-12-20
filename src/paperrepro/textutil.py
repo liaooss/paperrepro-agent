@@ -250,7 +250,7 @@ def is_number(text: str) -> bool:
     # "72.3±0.4" is a mean and an interval, not a single reported value.
     if any(ch in t for ch in "±~<>≈"):
         return False
-    return bool(re.fullmatch(r"-?\d+(\.\d+)?", t))
+    return bool(re.fullmatch(r"-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?", t))
 
 
 def numbers_in(text: str) -> list[str]:

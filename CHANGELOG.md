@@ -4,6 +4,25 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.21.5] - 2026-12-20
+
+Hardens evidence extraction, cache scanning, entry-point inference and reports.
+
+### Fixed
+
+- Claim values accept scientific notation and strip repeated bracketed
+  annotations without discarding a value that is itself wrapped in brackets.
+- Dataset cache scanning tolerates permission errors and stops after a bounded
+  number of entries instead of failing the whole discovery pass.
+- Packaging console scripts and Makefile targets are only used as experiment
+  entry points when their names and source content support that claim.
+- `python -m pkg.cli` targets resolve to their source file so missing
+  `__main__` guards and hard-coded CUDA are reported and ranked like script
+  targets.
+- Reports without an adoption recommendation say so explicitly and limit their
+  advice to execution viability.
+- Full suite: 453 tests pass.
+
 ## [0.21.4] - 2026-12-20
 
 Polishes metric selection, inferred claim evidence, and documentation.

@@ -251,10 +251,27 @@ def _as_module(rest: str) -> str:
     return match.group(1) if match else ""
 
 
-def _module_exists(module: str, scan: RepoScan) -> bool:
+def _module_source_paths(module: str) -> list[str]:
+    """Files Python may execute for ``python -m module``, in priority order."""
     rel = module.replace(".", "/")
-    wanted = {f"{rel}.py", f"{rel}/__init__.py"}
-    return any(f.path in wanted for f in scan.files)
+    return [f"{rel}.py", f"{rel}/__init__.py", f"{rel}/__main__.py"]
+
+
+def _module_exists(module: str, scan: RepoScan) -> bool:
+    paths = set(_module_source_paths(module))
+    return any(f.path in paths for f in scan.files)
+
+
+def _resolve_target_source(scan: RepoScan, target: str) -> str:
+    """Map a dotted module target to its source file for risk checks."""
+    if not target or target.endswith(".py") or "/" in target:
+        return target
+    if not re.fullmatch(r"[A-Za-z_]\w*(?:\.\w+)*", target):
+        return target
+    for path in _module_source_paths(target):
+        if any(f.path == path for f in scan.files):
+            return path
+    return target
 
 
 def _config_driven(scan: RepoScan) -> list[tuple[str, str, str]]:
@@ -286,8 +303,10 @@ def _config_driven(scan: RepoScan) -> list[tuple[str, str, str]]:
 # A packaged console_script maps a command name to ``module:function``. Research
 # repos increasingly ship these in pyproject.toml instead of a README command.
 _SCRIPT_VALUE = re.compile(
-    r"^\s*[\w.-]+\s*=\s*['\"]?([A-Za-z_]\w*(?:\.\w+)*)\s*:", re.MULTILINE
+    r"^\s*(?P<name>[\w.-]+)\s*=\s*['\"]?(?P<module>[A-Za-z_]\w*(?:\.\w+)*)\s*:",
+    re.MULTILINE,
 )
+_MAKEFILE_TARGET = re.compile(r"(?:^|[-_])(?:run|eval|train|test|main)(?:[-_]|$)")
 
 
 def _packaged_entry_commands(scan: RepoScan) -> list[tuple[str, str, str]]:
@@ -298,10 +317,17 @@ def _packaged_entry_commands(scan: RepoScan) -> list[tuple[str, str, str]]:
             continue
         low = path.lower()
         if low.endswith(("pyproject.toml", "setup.cfg", "setup.py")):
-            for name in _SCRIPT_VALUE.findall(text):
-                if _module_exists(name, scan):
-                    target = name.replace(".", "/") + ".py"
-                    found.append((f"{{python}} -m {name}", target, "package script"))
+            for match in _SCRIPT_VALUE.finditer(text):
+                name = match.group("name")
+                module = match.group("module")
+                if _EXCLUDE_STEM.match(name.lower().replace("-", "_")):
+                    continue
+                if not _module_exists(module, scan):
+                    continue
+                target = _resolve_target_source(scan, module)
+                if _experiment_content_score(_find_file_text(scan, target)) < 1:
+                    continue
+                found.append((f"{{python}} -m {module}", target, "package script"))
     return found
 
 
@@ -316,7 +342,7 @@ def _makefile_entry_commands(scan: RepoScan) -> list[tuple[str, str, str]]:
             m = re.match(r"^([\w-]+)\s*:", line)
             if m:
                 target = m.group(1).lower()
-            if not any(k in target for k in ("run", "eval", "train", "test", "main")):
+            if not _MAKEFILE_TARGET.search(target):
                 continue
             cmd = _PYTHON_CMD.match(line.strip().lstrip("\t"))
             if not cmd:
@@ -325,7 +351,7 @@ def _makefile_entry_commands(scan: RepoScan) -> list[tuple[str, str, str]]:
             if rest.lower().startswith(_SETUP_ONLY):
                 continue
             ref = _referenced_file(rest, scan)
-            if ref:
+            if ref and _experiment_content_score(_find_file_text(scan, ref)) >= 1:
                 found.append((f"{{python}} {rest}", ref, "Makefile"))
     return found
 
@@ -376,6 +402,7 @@ def _candidate_commands(scan: RepoScan) -> list[tuple[str, str, str]]:
     # train/eval signals in its code is a legitimate entry point. This lets the
     # planner proceed without a hand-written recipe for unconventional repos.
     existing = {item[1] for item in found}
+    existing.update(_resolve_target_source(scan, item[1]) for item in found)
     for f in scan.code_files():
         path = f.path
         if path in existing or _EXCLUDE_STEM.match(Path(path).stem.lower()):
@@ -411,8 +438,9 @@ def _candidate_commands(scan: RepoScan) -> list[tuple[str, str, str]]:
 
 
 def _find_file_text(scan: RepoScan, target: str) -> str:
+    source = _resolve_target_source(scan, target)
     for f in scan.files:
-        if f.path == target:
+        if f.path == source:
             return f.text or ""
     return ""
 

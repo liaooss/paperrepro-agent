@@ -65,11 +65,18 @@ class TestRunReport(unittest.TestCase):
         self.assertIn("not a judgment of the paper's quality", text)
         self.assertIn("not scientific merit", text)
 
+    def test_no_recommendation_says_only_viability_is_reported(self):
+        text = render_run_markdown(_assessment([], []))
+        self.assertIn("No adoption recommendation was generated", text)
+        self.assertIn("only execution viability is reported", text)
+        self.assertIn("## Recommendation", text)
+
     def test_console_report_states_the_reading_contract(self):
         text = render_run_console(_assessment([], []))
         self.assertIn("status=reproduction verdict", text)
         self.assertIn("advice=adoption guidance", text)
         self.assertIn("not research value", text)
+        self.assertIn("advice    none generated; execution viability only", text)
 
     def test_comparison_table_has_note_column(self):
         outcome = ClaimOutcome(

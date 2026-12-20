@@ -15,11 +15,13 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from threading import Thread
+from unittest import mock
 
 import helpers
 from paperrepro.execute.datasets import (
     DatasetSource,
     _dataset_dest_from_code,
+    _dir_has_real_file,
     _make_dir_link,
     _mentioned,
     align_user_data_paths,
@@ -167,6 +169,11 @@ class TestDiscovery(unittest.TestCase):
 
 
 class TestVisibility(unittest.TestCase):
+    def test_cache_scan_tolerates_permission_errors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(Path, "rglob", side_effect=OSError("denied")):
+                self.assertFalse(_dir_has_real_file(Path(tmp), {"readme"}))
+
     def test_public_dataset_is_marked_public(self):
         doc = _paper("We evaluate on CIFAR-10.")
         repo = helpers.make_repo({"README.md": "# Repo\n"})
