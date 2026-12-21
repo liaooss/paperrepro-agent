@@ -72,7 +72,7 @@ case.
 | GPU execution | no GPU in CI | CUDA code paths untested |
 | Real-network acquisition | CI is offline by design | tarball fallback and URL download tested with mocks |
 | LLM live API | needs a key | client tested for degradation, JSON robustness and citation validation |
-| Real case per domain adapter | needs datasets, paper tables and compute | all five adapters have committed real cases (NLP, CV, time series, graph learning, scientific ML) |
+| Real case per domain adapter | CI skips these: datasets, paper tables and compute are required | all five adapters have committed real cases (NLP, CV, time series, graph learning, scientific ML) |
 | 20-release benchmark | measurement complete, not code | a 20-case benchmark reports verdict precision/recall; human labels are same-analyst, so agreement is not proof of general correctness |
 
 ## Reproduce

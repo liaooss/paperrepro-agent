@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.21.7] - 2026-12-20
+
+Clarifies the test-coverage report.
+
+### Changed
+
+- The "Real case per domain adapter" gap no longer contradicts itself: CI
+  skips real cases because they need datasets, paper tables and compute, while
+  all five adapters have committed real cases in the repository.
+- Full suite: 453 tests pass.
+
 ## [0.21.6] - 2026-12-20
 
 Makes the existing Ruff configuration actually enforceable in CI.
