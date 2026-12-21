@@ -163,6 +163,18 @@ class TestTools(_EnvMixin, unittest.TestCase):
         )
         self.assertEqual(response["error"]["code"], -32602)
 
+    def test_assess_reports_none_when_there_are_no_claims(self):
+        from types import SimpleNamespace
+
+        fake = SimpleNamespace(
+            scorecard=SimpleNamespace(verdict="R1", confidence=0.15, claims=[], findings=[]),
+        )
+        with patch("paperrepro.api.assess", return_value=fake):
+            result = self.server._assess({"paper": "p.md", "repo": "r"})
+        text = result["content"][0]["text"]
+        self.assertIn("claims: none", text)
+        self.assertNotIn("claims: \n", text)
+
 
 class TestEvidenceTools(_EnvMixin, unittest.TestCase):
     def setUp(self):

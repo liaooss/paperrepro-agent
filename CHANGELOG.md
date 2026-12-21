@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.21.10] - 2026-12-20
+
+Fixes the MCP assess report for papers with no extracted claims.
+
+### Fixed
+
+- `assess_paper` reported `claims: ` (blank) instead of `claims: none` when no
+  claims were available: `+` bound tighter than `or`. Added parentheses and a
+  regression test.
+- Full suite: 455 tests pass.
+
 ## [0.21.9] - 2026-12-20
 
 Adds a focused bug-detection pass to the lint configuration.

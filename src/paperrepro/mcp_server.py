@@ -395,7 +395,7 @@ class PaperReproMCP:
         sc = result.scorecard
         lines = [
             f"verdict: {sc.verdict} ({sc.confidence:.2f} confidence)",
-            "claims: " + ", ".join(f"{c.id}={c.level}" for c in sc.claims) or "none",
+            "claims: " + (", ".join(f"{c.id}={c.level}" for c in sc.claims) or "none"),
             "",
             "findings:",
         ]

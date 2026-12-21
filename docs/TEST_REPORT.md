@@ -6,7 +6,7 @@ Last run: 2026-12-20, local Windows 11 / Python 3.15.2, and GitHub Actions
 ## Summary
 
 ```
-Ran 454 tests in ~23s
+Ran 455 tests in ~23s
 OK
 ```
 
@@ -53,7 +53,7 @@ case.
 | Domain adapters | 21 | five adapters, artifact collection, metric direction, compare, no invented data |
 | Research evaluation | 9 | six dimensions, four recommendations, independence of value and reproducibility |
 | Task queue | 6 | submission, streaming logs, persistence, cancel, host-env propagation, backend validation |
-| MCP | 27 | read tools, opt-in async execution, status/logs/cancel, validation |
+| MCP | 28 | read tools, opt-in async execution, status/logs/cancel, validation, empty-claims report |
 | Web view | 24 | static views, tasks, comparison SVG, live queue, POST validation, traversal |
 | Recommendation | 8 | four outcomes, conditions, cost scaling, no-claim rule |
 | Seeds | 6 | placeholder and flag forms, mean/std, failed seed, all-failed |
