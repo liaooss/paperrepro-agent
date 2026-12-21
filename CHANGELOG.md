@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.21.8] - 2026-12-20
+
+Closes a gap in module-target entry-point risk detection.
+
+### Fixed
+
+- `python -m pkg` on a package now inspects both `__init__.py` and
+  `__main__.py`, so a hard-coded CUDA default in `__main__.py` is reported
+  instead of being masked by a clean `__init__.py`.
+- Full suite: 454 tests pass.
+
 ## [0.21.7] - 2026-12-20
 
 Clarifies the test-coverage report.

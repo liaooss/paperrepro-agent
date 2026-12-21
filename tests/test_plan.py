@@ -519,6 +519,25 @@ huggingface-cli download org/model --include "best_model/model_multi.pth" --loca
         finally:
             helpers.cleanup(repo)
 
+    def test_package_module_cuda_in_main_is_flagged(self):
+        repo = self._repo({
+            "README.md": "# demo\n```bash\npython -m mypkg\n```\n",
+            "mypkg/__init__.py": "if __name__ == '__main__':\n    pass\n",
+            "mypkg/__main__.py": (
+                "import torch\n"
+                "device = torch.device('cuda')\n"
+                "print('start')\n"
+            ),
+        })
+        try:
+            doc = load_paper(helpers._write_paper(PAPER))
+            recipe = infer_recipe(doc, scan_repo(repo))
+            self.assertIn("-m mypkg", recipe.eval_cmd)
+            notes = recipe.notes.split("; ")
+            self.assertTrue(any("hard-codes CUDA" in n for n in notes))
+        finally:
+            helpers.cleanup(repo)
+
     def test_hard_coded_cuda_entry_point_is_flagged(self):
         repo = self._repo({
             "README.md": "# demo\n```bash\npython train.py\n```\n",

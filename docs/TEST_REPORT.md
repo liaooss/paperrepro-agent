@@ -6,7 +6,7 @@ Last run: 2026-12-20, local Windows 11 / Python 3.15.2, and GitHub Actions
 ## Summary
 
 ```
-Ran 453 tests in ~23s
+Ran 454 tests in ~23s
 OK
 ```
 
@@ -45,7 +45,7 @@ case.
 | Metric parsing | 6 | regex precedence, JSON lines, generic scan, percent conversion |
 | Comparison | 10 | fraction/point normalisation in both directions, MATCH/CLOSE/MISMATCH/NOT_RUN |
 | Viability | 6 | dimension completeness, penalties, missing-asset verdict |
-| Planning | 29 | root-only manifests, validated package/Makefile entries, module-target guard/CUDA warnings, setup rejection, notebook and derived metric tie-break |
+| Planning | 30 | root-only manifests, validated package/Makefile entries, module-target guard/CUDA warnings (including `__main__.py`), setup rejection, notebook and derived metric tie-break |
 | Consistency audit | 16 | config and AST defaults, ten families, both-side evidence |
 | Reproduction status | 7 | five states and their boundaries |
 | Orchestrator | 17 | 12 states, transitions, persistence, events, retries, pause/resume, BLOCKED |

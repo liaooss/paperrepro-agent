@@ -438,11 +438,19 @@ def _candidate_commands(scan: RepoScan) -> list[tuple[str, str, str]]:
 
 
 def _find_file_text(scan: RepoScan, target: str) -> str:
-    source = _resolve_target_source(scan, target)
-    for f in scan.files:
-        if f.path == source:
-            return f.text or ""
-    return ""
+    # A package target runs __init__.py *and* __main__.py. Inspect both so a
+    # risk in either file is visible; a plain module/script maps to one file.
+    texts = {f.path: f.text or "" for f in scan.files}
+    # A plain script path (with or without directories) maps to one file.
+    if target.endswith(".py"):
+        return texts.get(target, "")
+    if not re.fullmatch(r"[A-Za-z_]\w*(?:\.\w+)*", target):
+        return texts.get(target, "")
+    rel = target.replace(".", "/")
+    parts = [texts[p] for p in (f"{rel}.py", f"{rel}/__init__.py", f"{rel}/__main__.py") if p in texts]
+    if parts:
+        return "\n".join(parts)
+    return texts.get(_resolve_target_source(scan, target), "")
 
 
 def _entry_point_risks(scan: RepoScan, target: str) -> tuple[bool, bool]:
