@@ -79,6 +79,7 @@ case.
 
 ```bash
 python -m unittest discover -s tests -v
+python -m ruff check src tests
 ```
 
 CI additionally runs the demo end to end and fails the job below verdict R2:

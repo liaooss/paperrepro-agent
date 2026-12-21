@@ -1,13 +1,11 @@
 """Autonomous planning: grounded LLM proposals with a deterministic fallback."""
 
-import json
 import tempfile
 import unittest
 from pathlib import Path
 
 import helpers  # noqa: F401
 from paperrepro.config import Settings
-from paperrepro.execute.recipe import Recipe
 from paperrepro.ingest.paper import load_paper
 from paperrepro.ingest.repo import scan_repo
 from paperrepro.models import Claim, Evidence

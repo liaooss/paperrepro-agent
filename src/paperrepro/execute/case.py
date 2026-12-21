@@ -36,7 +36,7 @@ from .datasets import (
 )
 from .repair import MAX_ATTEMPTS, RepairPolicy, run_with_repair
 from .report import render_run_markdown
-from .runner import RunResult, execute_recipe
+from .runner import RunResult
 from .seeds import SeedSummary, run_seeds
 from .status import reproduction_status
 from .viability import Viability, assess_viability

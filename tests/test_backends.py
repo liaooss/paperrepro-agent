@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import helpers
+import helpers  # noqa: F401  (puts src/ on sys.path, registers temp cleanup)
 from paperrepro.execute.backends import (
     BackendError,
     DockerBackend,

@@ -6,7 +6,6 @@ from unittest import mock
 
 import helpers
 from paperrepro.diagnosis import (
-    Diagnosis,
     Patch,
     classify,
     find_root_cause,

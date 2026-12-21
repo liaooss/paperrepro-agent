@@ -14,7 +14,7 @@ import re
 from pathlib import Path
 
 from ..models import CodeFile, RepoScan
-from ..textutil import METRIC_SYNONYMS, DATASET_SYNONYMS, find_alias, line_of, snippet
+from ..textutil import METRIC_SYNONYMS, DATASET_SYNONYMS, find_alias, line_of
 from ..config import Settings
 
 __all__ = ["scan_repo"]

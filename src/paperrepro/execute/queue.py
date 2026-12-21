@@ -20,7 +20,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 __all__ = ["QueueJob", "TaskQueue", "TERMINAL_STATES"]
 

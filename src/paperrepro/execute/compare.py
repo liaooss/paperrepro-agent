@@ -8,7 +8,7 @@ magnitude as the reference, so 0.913 vs 91.3 is a match and not a 90-point miss.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 from ..models import Claim

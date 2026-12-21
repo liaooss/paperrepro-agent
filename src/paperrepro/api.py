@@ -14,7 +14,6 @@ from .llm import LLMClient
 from .models import Scorecard, SmokeReport
 from .risk import run_rules
 from .smoke import run_smoke
-from .textutil import human_list
 from .verdict.report import render_markdown, render_plan
 from .verdict.score import build_scorecard
 

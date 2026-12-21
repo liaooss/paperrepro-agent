@@ -5,9 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .compare import ClaimOutcome, summarise_outcomes
+from .compare import summarise_outcomes
 from .status import STATUS_LABELS
-from .viability import Viability
 from .runner import RunResult
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -365,7 +364,7 @@ def render_run_console(assessment: "RunAssessment") -> str:
         f"status    {getattr(assessment, 'status', '?')}  {getattr(assessment, 'status_reason', '')}".rstrip(),
         f"run       {run.status}" + (f"  ({run.failure})" if run.failure else ""),
         f"metrics   {', '.join(f'{k}={v:.4f}' for k, v in run.metrics.items()) or 'none'}",
-        f"claims    " + (", ".join(f"{k}:{v}" for k, v in counts.items()) or "none compared"),
+        "claims    " + (", ".join(f"{k}:{v}" for k, v in counts.items()) or "none compared"),
         f"viability {assessment.viability.score:.1f}/5  {assessment.viability.label}",
         f"time      {run.duration_s / 60:.1f} min   disk {run.disk_gb:.1f} GB",
     ]

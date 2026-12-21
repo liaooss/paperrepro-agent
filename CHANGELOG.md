@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.21.6] - 2026-12-20
+
+Makes the existing Ruff configuration actually enforceable in CI.
+
+### Changed
+
+- Ruff is now a declared dev dependency and CI runs `ruff check src tests` on
+  every matrix job. The rule set is pinned to `E4`, `E7`, `E9` and `F` so it
+  catches real defects (syntax and pyflakes) without style noise.
+- Removed unused imports and two placeholder f-strings across source and tests;
+  the `helpers` import that installs `src/` on `sys.path` is explicitly kept.
+- Full suite: 453 tests pass; Ruff reports no findings.
+
 ## [0.21.5] - 2026-12-20
 
 Hardens evidence extraction, cache scanning, entry-point inference and reports.

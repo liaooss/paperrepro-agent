@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "paperrepro"
-version = "0.21.5"
+version = "0.21.6"
 description = "PaperRepro: run a paper's code, compare the numbers, grade the evidence"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -29,7 +29,7 @@ dependencies = []
 
 [project.optional-dependencies]
 pdf = ["pypdf>=4.0"]
-dev = ["pytest>=8.0"]
+dev = ["pytest>=8.0", "ruff>=0.5"]
 
 [project.scripts]
 paperrepro = "paperrepro.cli:main"
@@ -44,3 +44,8 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 100
 target-version = "py310"
+
+[tool.ruff.lint]
+# Focus on real defects (syntax, pyflakes) rather than style: the analysis core
+# is standard-library only and dozens of style rules would be noise here.
+select = ["E4", "E7", "E9", "F"]

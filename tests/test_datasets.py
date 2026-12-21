@@ -5,12 +5,9 @@ from __future__ import annotations
 import ast
 import base64
 import io
-import json
 import re
-import sys
 import tempfile
 import unittest
-import urllib.request
 import zipfile
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path

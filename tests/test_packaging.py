@@ -1,6 +1,5 @@
 """Packaging sanity: the metadata must be parseable by every supported Python."""
 
-import sys
 import unittest
 
 import helpers
