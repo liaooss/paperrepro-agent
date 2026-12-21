@@ -343,7 +343,7 @@ class TestDataRoot(unittest.TestCase):
             "data/mimic3/note.txt": "already downloaded\n",
         })
         try:
-            records, sources, provided, cached = resolve_dataset_plan(doc, scan_repo(str(repo)))
+            records, sources, _, cached = resolve_dataset_plan(doc, scan_repo(str(repo)))
         finally:
             helpers.cleanup(repo)
         by_name = {r.name: r for r in records}
@@ -361,7 +361,7 @@ class TestDataRoot(unittest.TestCase):
             "data/mimic3/.gitkeep": "",
         })
         try:
-            records, sources, provided, cached = resolve_dataset_plan(doc, scan_repo(str(repo)))
+            records, _, _, cached = resolve_dataset_plan(doc, scan_repo(str(repo)))
         finally:
             helpers.cleanup(repo)
         by_name = {r.name: r for r in records}

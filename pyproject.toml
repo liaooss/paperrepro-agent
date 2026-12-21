@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "paperrepro"
-version = "0.21.8"
+version = "0.21.9"
 description = "PaperRepro: run a paper's code, compare the numbers, grade the evidence"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -46,6 +46,7 @@ line-length = 100
 target-version = "py310"
 
 [tool.ruff.lint]
-# Focus on real defects (syntax, pyflakes) rather than style: the analysis core
-# is standard-library only and dozens of style rules would be noise here.
-select = ["E4", "E7", "E9", "F"]
+# Focus on real defects rather than style: the analysis core is standard-library
+# only and dozens of style/docstring rules would be noise here. B023 catches
+# closures that capture loop variables; RUF059 flags silently dropped values.
+select = ["E4", "E7", "E9", "F", "B023", "RUF059"]

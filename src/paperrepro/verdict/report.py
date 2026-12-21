@@ -34,7 +34,7 @@ def _claim_line(claim: Claim) -> str:
 
 
 def render_markdown(sc: Scorecard) -> str:
-    verdict, confidence, reasons = decide(sc.claims, sc.findings, sc.smoke)
+    _, _, reasons = decide(sc.claims, sc.findings, sc.smoke)
     paper_claims = [c for c in sc.claims if c.role == "paper"]
     context_claims = [c for c in sc.claims if c.role != "paper"]
 
@@ -163,7 +163,6 @@ def _sh(value: str) -> str:
 
 def render_plan(sc: Scorecard) -> str:
     """A checklist someone can actually work through."""
-    verdict, _confidence, _reasons = decide(sc.claims, sc.findings, sc.smoke)
     lines: list[str] = []
     add = lines.append
     add(f"# Reproduction plan for `{sc.paper_meta.get('title') or sc.paper}`")

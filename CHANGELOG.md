@@ -4,6 +4,25 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.21.9] - 2026-12-20
+
+Adds a focused bug-detection pass to the lint configuration.
+
+### Fixed
+
+- Batch submission in `cli.py` captured the loop variable `item` in a worker
+  closure; `auto` and `yes` flags could be read from the wrong batch entry.
+  The closure now reads the bound `entry` argument instead.
+- Removed a dead `decide()` call from plan rendering and renamed unused
+  unpacked values to `_` in claim/report/dataset code.
+
+### Changed
+
+- Ruff rule set extended with `B023` (loop-variable capture) and `RUF059`
+  (silently dropped unpacked values); two intentional in-loop closures are
+  annotated with `noqa` and a reason.
+- Full suite: 454 tests pass; Ruff reports no findings.
+
 ## [0.21.8] - 2026-12-20
 
 Closes a gap in module-target entry-point risk detection.

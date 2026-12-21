@@ -189,7 +189,7 @@ def _parse_tex(src: str, path: str) -> PaperDoc:
 
     headings: list[tuple[int, str, str]] = []  # (offset, name, heading text)
     for m in _TEX_SECTION.finditer(src):
-        name, after = _read_group(src, m.end() - 1)
+        name, _ = _read_group(src, m.end() - 1)
         headings.append((m.start(), m.group(1), _strip_tex_commands(name)))
 
     sections: dict[str, str] = {}
@@ -564,7 +564,7 @@ def _pdf_visual_rows(reader) -> list[list[str]]:
         try:
             def visit(text, _cm, tm, _font, _size):
                 if text.strip():
-                    buckets.setdefault(round(float(tm[5]), 1), []).append(text)
+                    buckets.setdefault(round(float(tm[5]), 1), []).append(text)  # noqa: B023 - called within this iteration
             page.extract_text(visitor_text=visit)
         except Exception:
             continue

@@ -103,7 +103,7 @@ def _first_measurement(data: dict[str, Any]) -> tuple[str, str, str]:
             continue
 
         def cell(key: str) -> str:
-            value = outcome.get(key)
+            value = outcome.get(key)  # noqa: B023 - called before the loop advances
             return "" if value is None else str(value)
 
         return cell("paper_value"), cell("measured"), cell("delta")

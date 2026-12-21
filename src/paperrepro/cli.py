@@ -521,8 +521,8 @@ def cmd_batch(args: argparse.Namespace) -> int:
                         out_dir=target,
                         backend=args.backend,
                         limit_minutes=args.limit_minutes,
-                        auto=bool(item.get("auto", False)),
-                        confirmed=bool(args.yes or item.get("yes", False)),
+                        auto=bool(entry.get("auto", False)),
+                        confirmed=bool(args.yes or entry.get("yes", False)),
                     )
 
                 final = orchestrator.run(task.id)
