@@ -492,15 +492,20 @@ def _completeness_dimension(assessment: Any, outcomes: list[Any], claims: list[A
 
 def _stability_dimension(assessment: Any, outcomes: list[Any]) -> Dimension:
     seed = _seed_stats(getattr(assessment, "seed_summary", None))
-    multi_seed = seed["present"] and seed["total"] >= 2 and len(seed["seeds"]) >= 2
+    multi_seed = seed["present"] and seed["ok"] >= 2 and seed["total"] >= 2 and len(seed["seeds"]) >= 2
     ok_ratio = seed["ok"] / seed["total"] if seed["total"] else 0.0
     if multi_seed and ok_ratio > 0 and seed["std"]:
         base = 2.5 + 1.5 * ok_ratio + 1.0
         relative = []
         for metric, std in seed["std"].items():
+            if std is None:
+                continue
+            std_val = abs(float(std))
             mean = seed["mean"].get(metric)
-            if mean and abs(float(mean)) > 1e-12:
-                relative.append(abs(float(std)) / abs(float(mean)))
+            if mean is not None and abs(float(mean)) > 1e-12:
+                relative.append(std_val / abs(float(mean)))
+            elif std_val > 0:
+                relative.append(min(1.0, std_val))
         spread = max(relative) if relative else 0.0
         score = _clamp(base - min(1.0, 5.0 * spread))
         rationale = (

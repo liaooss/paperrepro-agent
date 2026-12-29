@@ -174,10 +174,22 @@ def _read_text(path: Path, max_bytes: int) -> tuple[str, str]:
 
 
 def _iter_files(root: Path):
+    resolved_root = root.resolve()
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(d for d in dirnames if not d.startswith(".") and d not in SKIP_DIRS)
         for name in sorted(filenames):
-            yield Path(dirpath) / name
+            candidate = Path(dirpath) / name
+            # Never follow symlinks outside the repository (prevents reading
+            # host secrets via a crafted repo containing README.md -> ~/.ssh/...).
+            if candidate.is_symlink():
+                continue
+            try:
+                resolved = candidate.resolve()
+            except OSError:
+                continue
+            if resolved != resolved_root and resolved_root not in resolved.parents:
+                continue
+            yield candidate
 
 
 def _rel(root: Path, path: Path) -> str:
@@ -189,9 +201,13 @@ def _looks_like_repo(root: Path) -> list[str]:
     signals: list[str] = []
     if (root / ".git").exists():
         signals.append(".git")
-    for name in ("README.md", "README.rst", "pyproject.toml", "setup.py", "requirements.txt"):
-        if (root / name).exists():
-            signals.append(name)
+    wanted = {"readme.md", "readme.rst", "pyproject.toml", "setup.py", "requirements.txt"}
+    try:
+        for entry in root.iterdir():
+            if entry.name.lower() in wanted:
+                signals.append(entry.name)
+    except OSError:
+        pass
     return signals
 
 
@@ -265,8 +281,9 @@ def scan_repo(root: str | Path, settings: Settings | None = None) -> RepoScan:
             scan.readme_path = rel
 
     # Per-file analyses.
+    lang_by_path = {f.path: f.lang for f in scan.files}
     for rel, text in texts.items():
-        lang = next((f.lang for f in scan.files if f.path == rel), "other")
+        lang = lang_by_path.get(rel, "other")
 
         if lang in {"python", "r", "julia", "shell", "javascript"}:
             m = _ENTRY.search(text)
@@ -288,9 +305,10 @@ def scan_repo(root: str | Path, settings: Settings | None = None) -> RepoScan:
                     "snippet": _line_at(text, m.start()),
                 }
             )
-        for line_no, line in enumerate(text.splitlines(), start=1):
-            if re.search(r"\b(TODO|FIXME|XXX|HACK)\b", line):
-                scan.todos.append({"ref": f"{rel}:{line_no}", "text": line.strip()[:160]})
+        if lang in {"python", "r", "julia", "shell", "javascript"}:
+            for line_no, line in enumerate(text.splitlines(), start=1):
+                if _TODO.search(line):
+                    scan.todos.append({"ref": f"{rel}:{line_no}", "text": line.strip()[:160]})
 
         if lang == "config" or Path(rel).name.lower() in {"config.py", "configs.py", "hparams.py"}:
             scan.config_files.append(rel)
@@ -322,7 +340,6 @@ def scan_repo(root: str | Path, settings: Settings | None = None) -> RepoScan:
     # before docs so that "strongest evidence" points at an implementation and
     # not at the README sentence that merely mentions ImageNet.  Huge files are
     # skipped: a generated 400 KB module is not where a metric is defined.
-    lang_by_path = {f.path: f.lang for f in scan.files}
     code_first = sorted(
         ((rel, text) for rel, text in texts.items() if len(text) <= 200_000),
         key=lambda kv: (0 if lang_by_path.get(kv[0]) in {"python", "r", "julia"} else 1, kv[0]),
@@ -391,9 +408,11 @@ def read_manifest_commands(scan: RepoScan) -> list[str]:
     cmds: list[str] = []
     for line in scan.readme.splitlines():
         stripped = line.strip().strip("`").strip()
-        if stripped.startswith(("pip install", "conda install", "python ", "bash ", "make ", "docker run")):
+        if stripped.startswith("$ "):
+            stripped = stripped[2:].strip()
+        if stripped.startswith(("pip install", "pip3 install", "conda install", "python ", "python3 ", "bash ", "make ", "docker run")):
             cmds.append(stripped)
-    return cmds[:20]
+    return cmds[:40]
 
 
 def has_install_hint(scan: RepoScan) -> bool:

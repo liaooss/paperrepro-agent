@@ -129,8 +129,6 @@ class RunAssessment:
         paths["plan"] = plan_file
 
         if self.evaluation is not None:
-            from ..evaluation import render_evaluation_markdown
-
             evaluation_file = out / "evaluation.md"
             evaluation_file.write_text(
                 render_evaluation_markdown(self.evaluation), encoding="utf-8"
@@ -346,27 +344,36 @@ def plan_case(
         recipe = load_recipe(recipe_path)
         return describe_plan(recipe) + env_note, None
 
-    paper_path = Path(paper)
-    if str(paper).startswith(("http://", "https://")):
-        import tempfile
+    import tempfile
 
-        paper_path = fetch_paper(str(paper), Path(tempfile.mkdtemp(prefix="paperrepro-plan-")))
-    repo_path = Path(repo)
-    if str(repo).startswith(("http://", "https://", "git@")):
-        import tempfile
-
-        repo_path = clone_repo(str(repo), Path(tempfile.mkdtemp(prefix="paperrepro-plan-")) / "repo")
-    doc = load_paper(paper_path)
-    scan = scan_repo(repo_path)
-    claims = extract_claims(doc)
-    if auto:
-        recipe = infer_recipe(doc, scan, name=Path(repo_path).name, data_root=data_root)
-        return describe_plan(recipe) + env_note, None
-    result = autonomous_plan(doc, scan, claims, name=Path(repo_path).name, settings=settings)
-    text = describe_plan(result.recipe)
-    if result.rationale:
-        text += "\n  rationale: " + result.rationale
-    return text + env_note, result
+    temp_dirs: list[Path] = []
+    try:
+        paper_path = Path(paper)
+        if str(paper).startswith(("http://", "https://")):
+            tmp = Path(tempfile.mkdtemp(prefix="paperrepro-plan-"))
+            temp_dirs.append(tmp)
+            paper_path = fetch_paper(str(paper), tmp)
+        repo_path = Path(repo)
+        if str(repo).startswith(("http://", "https://", "git@")):
+            tmp = Path(tempfile.mkdtemp(prefix="paperrepro-plan-"))
+            temp_dirs.append(tmp)
+            repo_path = clone_repo(str(repo), tmp / "repo")
+        doc = load_paper(paper_path)
+        scan = scan_repo(repo_path)
+        claims = extract_claims(doc)
+        if auto:
+            recipe = infer_recipe(doc, scan, name=Path(repo_path).name, data_root=data_root)
+            return describe_plan(recipe) + env_note, None
+        result = autonomous_plan(
+            doc, scan, claims, name=Path(repo_path).name, settings=settings, data_root=data_root
+        )
+        text = describe_plan(result.recipe)
+        if result.rationale:
+            text += "\n  rationale: " + result.rationale
+        return text + env_note, result
+    finally:
+        for tmp in temp_dirs:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 def run_case(
@@ -436,7 +443,7 @@ def run_case(
         plan = describe_plan(recipe)
     elif autonomous:
         plan_result = autonomous_plan(
-            doc, scan, claims, name=Path(repo_path).name, settings=settings
+            doc, scan, claims, name=Path(repo_path).name, settings=settings, data_root=data_root
         )
         recipe = plan_result.recipe
         plan = describe_plan(recipe)
@@ -490,8 +497,11 @@ def run_case(
     # If the user supplied --data in a directory different from where the code
     # reads data, link the code-expected path to the user's data before running.
     # This happens only on the execution path, never during --plan-only. Links
-    # are temporary: a local --repo must be left exactly as it was found.
+    # and temporary harness copies are removed afterwards so a local --repo is
+    # left as it was found.
     created_links: list[Path] = []
+    harness_copy = repo_path / ".paperrepro-harness"
+    had_harness = harness_copy.exists()
     try:
         for note in align_user_data_paths(repo_path, data_root, doc, scan, created_links):
             plan += "\n  " + note
@@ -523,6 +533,8 @@ def run_case(
             )
     finally:
         remove_data_links(created_links)
+        if not had_harness and recipe.harness_dir == ".paperrepro-harness" and harness_copy.exists():
+            shutil.rmtree(harness_copy, ignore_errors=True)
     dataset_records = mark_download_results(dataset_records, run.commands)
 
     adapter_metrics: dict[str, float] = {}
@@ -541,6 +553,10 @@ def run_case(
                     domain_profile.notes.append(note)
             for key, value in adapter_metrics.items():
                 run.metrics.setdefault(key, value)
+            if adapter_metrics and run.status == "failed" and run.failure == "NO_METRIC_PARSED":
+                run.status = "ok"
+                run.failure = ""
+                run.failure_detail = ""
             if not adapter_metrics:
                 note = (
                     f"adapter '{adapter.name}' found no numeric evidence for "
@@ -561,12 +577,14 @@ def run_case(
             f"after {len(repairs)} repair attempt(s) on {original.failure if original else 'a failure'}: "
         )
         status_reason = prefix + status_reason
+    seed_count = len(recipe.seeds) or 1
+    per_seed_duration = run.duration_s / seed_count if recipe.seeds else run.duration_s
     recommendation = recommend(
         status,
         viability,
         audit,
         seeds=len(recipe.seeds) or 3,
-        duration_s=run.duration_s,
+        duration_s=per_seed_duration,
     )
 
     assessment = RunAssessment(

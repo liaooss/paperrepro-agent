@@ -18,21 +18,26 @@ _STATUS_GLYPH = {"MATCH": "match", "CLOSE": "close", "MISMATCH": "MISMATCH", "NO
 
 
 def _cell(text: str) -> str:
-    return (text or "").replace("|", "\\|").replace("\n", " ").strip()
+    return (text or "").replace("|", "\\|").replace("\r", " ").replace("\n", " ").replace("`", "'").strip()
 
 
 def _evidence_line(run: RunResult, metric: str) -> tuple[str, str]:
-    """Find the log line that produced the measurement."""
+    """Find the last log line that produced the measurement (skipping command headers)."""
     for command in reversed(run.commands):
         if not command.log_path:
             continue
         path = Path(command.log_path)
         if not path.exists():
             continue
+        hit = ""
         for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.startswith("$ "):
+                continue
             low = line.lower()
             if metric.lower() in low and any(ch.isdigit() for ch in line):
-                return line.strip()[:200], str(path)
+                hit = line.strip()[:200]
+        if hit:
+            return hit, str(path)
     return "", ""
 
 
@@ -143,7 +148,12 @@ def render_run_markdown(assessment: "RunAssessment") -> str:
             )
             add(f"| {_cell(name)} | {mean:.4f} | {std:.4f} | {seed_summary.ok}/{seed_summary.total} | {values} |")
         add("")
-        widest = max(seed_summary.std.values()) if seed_summary.std else 0.0
+        # Compare seed spread on the same point scale as tolerance_abs.
+        widest = 0.0
+        for name, std_val in seed_summary.std.items():
+            mean_val = abs(seed_summary.mean.get(name, 0.0))
+            scaled = std_val * 100.0 if mean_val <= 1.5 and std_val <= 1.5 else std_val
+            widest = max(widest, scaled)
         if widest > assessment.recipe.tolerance_abs / 2:
             add(
                 "The spread is wider than half the tolerance, so a single run could plausibly land "
@@ -219,7 +229,10 @@ def render_run_markdown(assessment: "RunAssessment") -> str:
     add("|---|---|")
     add(f"| Paper | `{assessment.paper}` |")
     commit_file = Path(assessment.repo) / ".paperrepro-commit"
-    commit = commit_file.read_text(encoding="utf-8").strip() if commit_file.exists() else ""
+    try:
+        commit = commit_file.read_text(encoding="utf-8", errors="replace").strip() if commit_file.exists() else ""
+    except OSError:
+        commit = ""
     add(f"| Repository | `{assessment.repo}`" + (f" @ `{commit[:12]}`" if commit else "") + " |")
     add(f"| Backend | {run.backend} |")
     add(f"| Commands | {len(run.commands)} (failed: {sum(1 for c in run.commands if not c.ok)}) |")
@@ -267,7 +280,7 @@ def render_run_markdown(assessment: "RunAssessment") -> str:
             )
         add("")
         if run.status == "ok":
-            add("The numbers below come from the **repaired** run, not the original attempt.")
+            add("The reported numbers come from the **repaired** run, not the original attempt.")
         else:
             add("The repair did not produce a measurement; the status below reflects the repaired attempt.")
         add("")
@@ -349,7 +362,14 @@ def render_run_markdown(assessment: "RunAssessment") -> str:
 
     add("## Limits of this run")
     add("")
-    add("- One environment, one seed, one machine. A match here is evidence, not proof.")
+    if seed_summary and seed_summary.seeds:
+        add(
+            f"- One environment, {len(seed_summary.seeds)} seed(s) "
+            f"({seed_summary.ok}/{seed_summary.total} succeeded), one machine. "
+            "A match here is evidence, not proof."
+        )
+    else:
+        add("- One environment, one seed, one machine. A match here is evidence, not proof.")
     add("- The comparison covers only claims whose metric the run actually printed.")
     add("- Protocol differences (split, preprocessing, metric definition) are not detected automatically; "
         "check them before quoting these numbers in a paper.")

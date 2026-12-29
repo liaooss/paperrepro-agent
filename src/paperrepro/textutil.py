@@ -28,7 +28,6 @@ METRIC_SYNONYMS: dict[str, tuple[str, ...]] = {
     "precision": ("precision",),
     "recall": ("recall",),
     "perplexity": ("perplexity", "ppl", "ptb perplexity"),
-    "wer_wer": ("wer",),
     "ndcg": ("ndcg", "ndcg@10"),
     "mrr": ("mrr",),
     "em": ("exact match", "em", "exact-match"),

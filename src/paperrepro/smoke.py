@@ -36,7 +36,11 @@ def _check_manifest(scan: RepoScan, report: SmokeReport) -> None:
         lower = name.lower()
         if lower.endswith("requirements.txt"):
             ok = all(
-                line.strip() == "" or line.strip().startswith("#") or "://" not in line
+                line.strip() == ""
+                or line.strip().startswith(("#", "-", "--"))
+                or "git+" in line
+                or " @ " in line
+                or "://" not in line
                 for line in text.splitlines()
             )
         elif lower.endswith(("pyproject.toml", "setup.cfg")):

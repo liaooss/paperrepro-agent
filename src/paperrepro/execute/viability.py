@@ -101,8 +101,9 @@ def assess_viability(run, outcomes: list[ClaimOutcome], findings: list[Finding] 
         mismatched = [o for o in scored if o.status == "MISMATCH"]
         if mismatched:
             worst = max(mismatched, key=lambda o: abs(o.delta or 0))
-            note += f"; worst miss {worst.claim_id} {worst.delta:+.2f} points"
-            blockers.append(f"{worst.claim_id} differs by {worst.delta:+.2f} points")
+            delta_text = f"{worst.delta:+.2f}" if worst.delta is not None else "n/a"
+            note += f"; worst miss {worst.claim_id} {delta_text} points"
+            blockers.append(f"{worst.claim_id} differs by {delta_text} points")
     else:
         fidelity = 0.0
         note = "no claim could be compared"
@@ -126,7 +127,7 @@ def assess_viability(run, outcomes: list[ClaimOutcome], findings: list[Finding] 
     dims.append(Dimension("cost", cost, cost_note))
 
     # 4. Are the numbers comparable to a number you would report?
-    splits = {o.claim_id for o in outcomes}
+    splits = {o.claim_id for o in scored}
     comparability = 3.0
     note = "protocol must be checked by hand: split, preprocessing and metric definition"
     if not splits:
@@ -137,13 +138,11 @@ def assess_viability(run, outcomes: list[ClaimOutcome], findings: list[Finding] 
     rule_ids = {f.rule_id for f in findings}
     openness = 5.0 - (1.5 if "RC15" in rule_ids else 0.0) - (1.5 if "RC04" in rule_ids else 0.0)
     openness = max(0.0, openness)
-    dims.append(
-        Dimension(
-            "openness",
-            openness,
-            "licence present" if "RC15" not in rule_ids else "no licence file",
-        )
-    )
+    openness_parts = []
+    openness_parts.append("no licence file" if "RC15" in rule_ids else "licence present")
+    if "RC04" in rule_ids:
+        openness_parts.append("missing released checkpoint(s)")
+    dims.append(Dimension("openness", openness, "; ".join(openness_parts)))
 
     total = sum(d.score for d in dims) / len(dims)
     if total >= 4.0:
@@ -153,9 +152,11 @@ def assess_viability(run, outcomes: list[ClaimOutcome], findings: list[Finding] 
     else:
         recommendation = "AVOID"
 
-    # A run that produced no measurement cannot be recommended, whatever the
-    # arithmetic says: cost and openness are not evidence about the paper.
+    # A run that produced no measurement or failed every compared claim cannot
+    # be recommended, whatever the arithmetic says.
     if not scored and run.status != "ok":
+        recommendation = "AVOID"
+    elif scored and fidelity == 0.0:
         recommendation = "AVOID"
 
     return Viability(score=total, recommendation=recommendation, dimensions=dims, blockers=blockers)

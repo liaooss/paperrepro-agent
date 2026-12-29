@@ -12,7 +12,6 @@ import base64
 import json
 import os
 import re
-import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlparse
@@ -78,45 +77,101 @@ _KNOWN_SOURCES: dict[str, tuple[str, str, str]] = {
 
 # The generated script is embedded in a recipe command, so it must be
 # self-contained and dependency-free. `__SPEC__` is replaced with a JSON dict.
-_FETCH_SCRIPT = r'''import io, json, os, sys, tarfile, urllib.request, zipfile
+_FETCH_SCRIPT = r'''import json, os, shutil, sys, tarfile, tempfile, urllib.parse, urllib.request, zipfile
 from pathlib import Path
+MAX_DOWNLOAD_BYTES = 10 * 1024 ** 3
+MAX_EXTRACTED_BYTES = 20 * 1024 ** 3
+MAX_MEMBERS = 200_000
 spec = json.loads(__SPEC__)
 url, dest = spec["url"], Path(spec["dest"])
+allowed_hosts = tuple(h.lower() for h in (spec.get("allowed_hosts") or []))
+base = Path.cwd().resolve()
+root = (base / dest).resolve()
+if root != base and base not in root.parents:
+    print("unsafe destination outside repository rejected")
+    sys.exit(2)
 marker = dest / "MANIFEST.txt"
-if not (marker.exists() and url in marker.read_text(encoding="utf-8", errors="replace")):
-    dest.mkdir(parents=True, exist_ok=True)
+if not (marker.exists() and url in marker.read_text(encoding="utf-8", errors="replace").splitlines()):
+    root.mkdir(parents=True, exist_ok=True)
     print("downloading " + url)
+    def host_ok(target_url):
+        if not allowed_hosts:
+            return True
+        parsed = urllib.parse.urlparse(target_url)
+        host = (parsed.hostname or "").lower()
+        return parsed.scheme in {"https", "http"} and any(
+            host == h or host.endswith("." + h) for h in allowed_hosts
+        )
+    if not host_ok(url):
+        print("disallowed download host rejected")
+        sys.exit(2)
+    class _CheckedRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            if not host_ok(newurl):
+                raise urllib.error.URLError("disallowed redirect target: " + newurl)
+            return super().redirect_request(req, fp, code, msg, headers, newurl)
+    opener = urllib.request.build_opener(_CheckedRedirect)
     request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; paperrepro/1.0)"})
-    with urllib.request.urlopen(request, timeout=300) as response:
-        payload = response.read()
-    print("downloaded %.1f MB" % (len(payload) / 1e6))
-    root = dest.resolve()
-    name = url.split("?")[0].rsplit("/", 1)[-1].lower()
+    name = url.split("?")[0].rsplit("/", 1)[-1] or "download.bin"
+    low_name = name.lower()
+    total = 0
+    tmp_path = None
+    try:
+        with opener.open(request, timeout=300) as response, tempfile.NamedTemporaryFile(dir=root, delete=False) as tmp:
+            tmp_path = Path(tmp.name)
+            while True:
+                chunk = response.read(1024 * 1024)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > MAX_DOWNLOAD_BYTES:
+                    print("download exceeds size limit")
+                    sys.exit(2)
+                tmp.write(chunk)
+        print("downloaded %.1f MB" % (total / 1e6))
 
-    def safe(target):
-        path = (root / target).resolve()
-        return path == root or root in path.parents
+        def safe(target):
+            path = (root / target).resolve()
+            return path == root or root in path.parents
 
-    if name.endswith(".zip"):
-        with zipfile.ZipFile(io.BytesIO(payload)) as archive:
-            if not all(safe(i.filename) for i in archive.infolist()):
-                print("unsafe archive member rejected")
+        if low_name.endswith(".zip"):
+            with zipfile.ZipFile(tmp_path) as archive:
+                infos = archive.infolist()
+                if len(infos) > MAX_MEMBERS or sum(i.file_size for i in infos) > MAX_EXTRACTED_BYTES:
+                    print("archive exceeds safety limits")
+                    sys.exit(2)
+                if not all(safe(i.filename) for i in infos):
+                    print("unsafe archive member rejected")
+                    sys.exit(2)
+                archive.extractall(root)
+        elif low_name.endswith((".tar.gz", ".tgz", ".tar.bz2", ".tar")):
+            with tarfile.open(tmp_path, mode="r:*") as archive:
+                members = archive.getmembers()
+                if len(members) > MAX_MEMBERS or sum(m.size for m in members) > MAX_EXTRACTED_BYTES:
+                    print("archive exceeds safety limits")
+                    sys.exit(2)
+                if not all(safe(m.name) and (m.isfile() or m.isdir()) for m in members):
+                    print("unsafe archive member rejected")
+                    sys.exit(2)
+                archive.extractall(root)
+        else:
+            if not safe(name):
+                print("unsafe download filename rejected")
                 sys.exit(2)
-            archive.extractall(root)
-    elif name.endswith((".tar.gz", ".tgz", ".tar.bz2", ".tar")):
-        with tarfile.open(fileobj=io.BytesIO(payload), mode="r:*") as archive:
-            members = archive.getmembers()
-            if not all(safe(m.name) and not m.issym() and not m.islnk() for m in members):
-                print("unsafe archive member rejected")
-                sys.exit(2)
-            archive.extractall(root)
-    else:
-        (root / name).write_bytes(payload)
+            shutil.move(str(tmp_path), str(root / name))
+            tmp_path = None
+    finally:
+        if tmp_path is not None and tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
     files = [p for p in root.rglob("*") if p.is_file() and p.name != "MANIFEST.txt"]
     if not files:
         print("no files appeared after extraction")
         sys.exit(3)
-    marker.write_text(url + "\nsize=" + str(len(payload)) + "\n", encoding="utf-8")
+    existing = marker.read_text(encoding="utf-8", errors="replace").splitlines() if marker.exists() else []
+    if url not in existing:
+        existing.append(url)
+        existing.append("size=" + str(total))
+        marker.write_text("\n".join(existing) + "\n", encoding="utf-8")
     print("data ready: %d file(s) in %s" % (len(files), dest))
 else:
     print("data already present: " + str(marker))
@@ -179,6 +234,29 @@ _NON_DATA_PATH = re.compile(
 )
 
 
+_SHELL_META = re.compile(r"[;&|`$<>^%!]")
+
+
+def _safe_rel_dest(dest: str) -> str:
+    """Validate a relative data destination; reject traversal and shell chars."""
+    raw = (dest or "").strip().strip("/\\")
+    if not raw or raw in {".", ".."}:
+        return ""
+    if raw.startswith(("/", "\\")) or re.match(r"^[A-Za-z]:", raw):
+        return ""
+    if _SHELL_META.search(raw):
+        return ""
+    norm = raw.replace("\\", "/")
+    parts = [p for p in norm.split("/") if p and p != "."]
+    if not parts or any(p == ".." for p in parts):
+        return ""
+    return "/".join(parts)
+
+
+def _strip_archive_ext(filename: str) -> str:
+    return re.sub(r"\.(?:tar\.gz|tar\.bz2|tgz|zip)$", "", filename, flags=re.IGNORECASE)
+
+
 def _dataset_dest_from_code(scan: RepoScan, dataset: str, expect: str = "") -> str:
     """Infer where a dataset should be placed from paths written in the code.
 
@@ -198,20 +276,22 @@ def _dataset_dest_from_code(scan: RepoScan, dataset: str, expect: str = "") -> s
             continue
         for match in _PATH_LITERAL.finditer(f.text or ""):
             raw = match.group(1).strip()
-            if _NON_DATA_PATH.search(raw):
+            if _NON_DATA_PATH.search(raw) or _SHELL_META.search(raw):
                 continue
             # Absolute paths cannot be safely rebased under the repo root:
             # `repo_root / "E:/data"` yields a bogus path. Skip them so callers
             # never build a link or cache lookup at a nonsense location.
-            if re.match(r"^[A-Za-z]:", raw) or raw.startswith("/"):
+            if re.match(r"^[A-Za-z]:", raw) or raw.startswith(("/", "\\")):
                 continue
             normalized = raw.replace("\\", "/")
             if "/" not in normalized:  # a bare name is not a useful root
                 continue
-            parts = [p for p in normalized.split("/") if p and p not in {".", ".."}]
-            for idx, part in enumerate(parts):
+            raw_parts = [p for p in normalized.split("/") if p and p != "."]
+            if any(p == ".." for p in raw_parts):
+                continue
+            for idx, part in enumerate(raw_parts):
                 if part.lower() in alias_set and idx > 0:
-                    parent = "/".join(parts[:idx])
+                    parent = _safe_rel_dest("/".join(raw_parts[:idx]))
                     if parent and not parent.startswith("~"):
                         return parent
     return ""
@@ -263,10 +343,10 @@ def _explicit_sources(text: str, mentioned: dict[str, str]) -> list[DatasetSourc
                 continue
             path_match = _PATH_AFTER.search(line)
             dest = path_match.group(1).strip("/\\") if path_match else ""
-            if dest.lower().endswith((".zip", ".tar.gz", ".tar.bz2", ".tgz")):
-                dest = str(Path(dest).parent)
-            dest = dest if dest and dest not in {".", ".."} else "datasets"
-            expect = Path(urlparse(url).path).name.replace(".zip", "").replace(".tar.gz", "")
+            if _ARCHIVE.search(dest):
+                dest = str(Path(dest.replace("\\", "/")).parent)
+            dest = _safe_rel_dest(dest) or "datasets"
+            expect = _strip_archive_ext(Path(urlparse(url).path).name)
             for dataset in sorted(names):
                 sources.append(DatasetSource(dataset, url, dest, expect, "README/script URL"))
     return sources
@@ -331,31 +411,22 @@ def discover_dataset_sources(doc: PaperDoc, scan: RepoScan) -> list[DatasetSourc
 def _make_dir_link(link: Path, target: Path) -> str:
     """Create a directory junction/symlink at ``link`` pointing to ``target``.
 
-    Returns a short description of what was done. Uses a junction on Windows
-    (no admin needed) and a symlink elsewhere. Never removes or overwrites an
-    existing path - callers must ensure ``link`` is absent.
+    Returns a short description of what was done. Uses a Win32 junction on
+    Windows (no admin and no shell needed) and a symlink elsewhere. Never
+    removes or overwrites an existing path - callers must ensure ``link`` is
+    absent.
     """
     link.parent.mkdir(parents=True, exist_ok=True)
     if os.name == "nt":
-        import subprocess
+        import _winapi
 
-        proc = subprocess.run(
-            ["cmd", "/c", "mklink", "/J", str(link), str(target)],
-            capture_output=True,
-            # mklink prints localized text (GBK on Chinese Windows). Decoding
-            # it as strict UTF-8 raises UnicodeDecodeError, which is not an
-            # OSError and would escape the caller's handler and abort the run.
-            errors="replace",
-            text=True,
-        )
-        if proc.returncode != 0:
-            raise OSError(f"mklink /J failed: {(proc.stderr or proc.stdout or '').strip()}")
+        _winapi.CreateJunction(str(target), str(link))
         return f"junction {link} -> {target}"
     link.symlink_to(target, target_is_directory=True)
     return f"symlink {link} -> {target}"
 
 
-def _dir_has_real_file(path: Path, placeholders: set[str], limit: int = 500) -> bool:
+def _dir_has_real_file(path: Path, placeholders: set[str], limit: int = 2000) -> bool:
     """Whether a directory contains a non-placeholder file, tolerating errors."""
     try:
         for count, child in enumerate(path.rglob("*")):
@@ -375,17 +446,13 @@ def remove_data_links(links: list[Path]) -> None:
     """Remove links created by :func:`align_user_data_paths`, never their target.
 
     A user-supplied local repository must be left as it was found. On Windows a
-    directory junction is removed with ``rmdir``; on POSIX it is a symlink.
+    directory junction is removed with ``os.rmdir``; on POSIX it is a symlink.
     """
     for link in links:
         try:
             if os.name == "nt":
-                subprocess.run(
-                    ["cmd", "/c", "rmdir", str(link)],
-                    capture_output=True,
-                    text=True,
-                    errors="replace",
-                )
+                if link.exists() or os.path.lexists(link):
+                    os.rmdir(link)
             elif link.is_symlink() or link.exists():
                 link.unlink()
         except OSError:
@@ -451,10 +518,15 @@ def align_user_data_paths(
 
 
 def _fetch_command(source: DatasetSource) -> str:
+    parsed_host = (urlparse(source.url).hostname or "").lower()
+    allowed = list(_ALLOWED_HOSTS)
+    if parsed_host and parsed_host in {"127.0.0.1", "localhost"}:
+        allowed.append(parsed_host)
     spec = {
         "url": source.url,
         "dest": source.dest,
         "expect": source.expect,
+        "allowed_hosts": allowed,
     }
     # Embed as a quoted string so ``json.loads`` receives str, not dict.
     script = _FETCH_SCRIPT.replace("__SPEC__", repr(json.dumps(spec)))
@@ -691,7 +763,9 @@ def mark_cached_datasets(
 
     updated: list[DatasetRecord] = []
     for record in records:
-        if record.visibility == "public" and record.name in cached:
+        if record.visibility == "user_provided":
+            updated.append(record)
+        elif record.visibility == "public" and record.name in cached:
             updated.append(
                 DatasetRecord(
                     name=record.name,
@@ -758,10 +832,9 @@ def mark_download_results(records: list[DatasetRecord], commands: list) -> list[
         c for c in commands
         if "b64decode" in (getattr(c, "cmd", "") or "")
     ]
+    failed_commands = [c for c in data_commands if not getattr(c, "ok", False)]
     failed_urls: set[str] = set()
-    for command in data_commands:
-        if getattr(command, "ok", False):
-            continue
+    for command in failed_commands:
         match = re.search(r"b64decode\('([^']+)'\)", getattr(command, "cmd", "") or "")
         if not match:
             continue
@@ -772,7 +845,7 @@ def mark_download_results(records: list[DatasetRecord], commands: list) -> list[
         url = re.search(r'"url"\s*:\s*"([^"]+)"', script)
         if url:
             failed_urls.add(url.group(1))
-    fallback_failure = bool(data_commands) and not failed_urls
+    fallback_failure = bool(failed_commands) and not failed_urls
     annotated: list[DatasetRecord] = []
     for record in records:
         failed = record.source in failed_urls if failed_urls else fallback_failure

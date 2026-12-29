@@ -18,17 +18,21 @@ from ..config import Settings
 from ..execute.recipe import Recipe
 from ..llm.client import LLMClient
 from ..models import Claim, PaperDoc, RepoScan
+from ..textutil import METRIC_SYNONYMS
 from .infer import PlanError, infer_recipe
 
 __all__ = ["PlanResult", "autonomous_plan"]
 
 # Shell metacharacters that must never come from a model-generated command:
 # the planner proposes a single experiment command, not a shell program.
-_UNSAFE = re.compile(r"[;&|`$<>\\]|\n|\r")
+# Includes Windows cmd.exe expansion/escape characters (%, ^, !).
+_UNSAFE = re.compile(r"[;&|`$<>\\^%!]|\n|\r")
 _MODULE = re.compile(r"^[A-Za-z_][\w.]*$")
 _PYTHON_CMD = re.compile(r"^\{python\}\s+(?P<rest>.+)$")
+_PIP_INSTALL_CMD = re.compile(r"^\{pip\}\s+install\s+(?P<rest>.+)$")
+_SAFE_PIP_SPEC = re.compile(r"^[A-Za-z0-9._\[\]<>=!~,+-]+$")
 
-_SUPPORTED = {"accuracy", "f1", "mae", "rmse", "r2", "auroc"}
+_SUPPORTED = set(METRIC_SYNONYMS) | {"mae", "rmse", "mse", "r2", "auroc", "loss"}
 
 
 @dataclass
@@ -85,37 +89,62 @@ def _evidence_text(doc: PaperDoc, scan: RepoScan, claims: list[Claim]) -> tuple[
     return "\n".join(lines), "\n".join(claim_lines)
 
 
-def _grounded(command: str, scan: RepoScan) -> bool:
-    """Require a command to reference a real file, module or install manifest."""
+def _repo_module_exists(module: str, scan: RepoScan) -> bool:
+    if not _MODULE.match(module):
+        return False
+    rel = module.replace(".", "/")
+    candidates = {f"{rel}.py", f"{rel}/__init__.py", f"{rel}/__main__.py"}
+    return any(f.path in candidates for f in scan.files)
+
+
+def _grounded(command: str, scan: RepoScan, kind: str = "eval") -> bool:
+    """Require a command to follow a strict, repository-grounded schema."""
     if not command or _UNSAFE.search(command):
         return False
+    if kind == "install":
+        pip_match = _PIP_INSTALL_CMD.match(command)
+        if not pip_match:
+            return False
+        tokens = [t.strip("'\"") for t in pip_match.group("rest").split()]
+        if not tokens:
+            return False
+        if tokens == ["-e", "."]:
+            return any(p in scan.manifests for p in ("pyproject.toml", "setup.py", "setup.cfg"))
+        if len(tokens) == 2 and tokens[0] == "-r":
+            return tokens[1] in scan.manifests
+        return all(_SAFE_PIP_SPEC.fullmatch(tok) and "://" not in tok for tok in tokens)
+
     match = _PYTHON_CMD.match(command)
-    rest = match.group("rest") if match else command
-    tokens = [t.strip("'\"") for t in rest.split() if not t.startswith("-")]
+    if not match:
+        return False
+    rest = match.group("rest").strip()
+    tokens = [t.strip("'\"") for t in rest.split()]
     if not tokens:
         return False
+    if tokens[0] == "-c":
+        return False
+    if tokens[0] == "-m":
+        return len(tokens) >= 2 and _repo_module_exists(tokens[1], scan)
     target = tokens[0]
-    module = target[:-3] if target.endswith(".py") else target
-    if module in {f.path[:-3] if f.path.endswith(".py") else f.path for f in scan.files}:
+    if target.startswith("-"):
+        return False
+    code_paths = {f.path for f in scan.files if f.lang in {"python", "r", "shell"}}
+    if target in code_paths:
         return True
-    if _MODULE.match(module) and any(
-        f.path in {f"{module.replace('.', '/')}.py", f"{module.replace('.', '/')}/__init__.py"}
-        for f in scan.files
-    ):
-        return True
-    lowered = command.lower()
-    return any(name in lowered for name in ("requirements", "pyproject", "setup.py", "pip install"))
+    if target.endswith(".py"):
+        return target in code_paths
+    return _repo_module_exists(target, scan)
 
 
-def _validate_list(values: Any, scan: RepoScan) -> list[str]:
+def _validate_list(values: Any, scan: RepoScan, kind: str) -> list[str]:
     if not isinstance(values, list):
         return []
-    return [str(v).strip() for v in values if isinstance(v, str) and _grounded(str(v), scan)][:8]
+    return [str(v).strip() for v in values if isinstance(v, str) and _grounded(str(v), scan, kind=kind)][:8]
 
 
 def _proposal_to_recipe(data: dict[str, Any], name: str, scan: RepoScan) -> Recipe | None:
     eval_cmd = str(data.get("eval_cmd") or "").strip()
-    if not _grounded(eval_cmd, scan):
+    if not _grounded(eval_cmd, scan, kind="eval"):
         return None
     metric = str(data.get("metric") or "").strip().lower()
     if metric not in _SUPPORTED:
@@ -123,6 +152,13 @@ def _proposal_to_recipe(data: dict[str, Any], name: str, scan: RepoScan) -> Reci
     target = data.get("target")
     if not isinstance(target, dict):
         target = {}
+
+    metric_regex = str(data.get("metric_regex") or "").strip()
+    if metric_regex:
+        try:
+            re.compile(metric_regex)
+        except re.error:
+            metric_regex = ""
 
     def number(key: str, default: float) -> float:
         try:
@@ -138,10 +174,10 @@ def _proposal_to_recipe(data: dict[str, Any], name: str, scan: RepoScan) -> Reci
     return Recipe(
         name=name,
         eval_cmd=eval_cmd,
-        install=_validate_list(data.get("install"), scan),
-        data=_validate_list(data.get("data"), scan),
+        install=_validate_list(data.get("install"), scan, kind="install"),
+        data=_validate_list(data.get("data"), scan, kind="data"),
         metric=metric,
-        metric_regex=str(data.get("metric_regex") or "").strip(),
+        metric_regex=metric_regex,
         tolerance_abs=max(0.0, number("tolerance_abs", 0.5)),
         timeout_minutes=max(1, min(timeout, 1440)),
         source="llm",
@@ -156,6 +192,7 @@ def autonomous_plan(
     name: str = "auto",
     settings: Settings | None = None,
     llm: LLMClient | None = None,
+    data_root: str = "",
 ) -> PlanResult:
     """Produce an executable plan from real evidence, with a deterministic fallback.
 
@@ -188,13 +225,15 @@ def autonomous_plan(
                 warnings=warnings,
                 llm_used=True,
             )
+        if settings.autonomy_llm_required:
+            raise PlanError("autonomous LLM planning is required but proposal was not grounded")
         warnings.append("LLM plan was not grounded in repository evidence; using deterministic planner")
     elif settings.autonomy_llm_required:
         raise PlanError("autonomous LLM planning is required but no model is available")
     elif not client.available:
         warnings.append("no LLM configured; using deterministic planner")
 
-    recipe = infer_recipe(doc, scan, name=name)
+    recipe = infer_recipe(doc, scan, name=name, data_root=data_root)
     return PlanResult(
         recipe=recipe,
         source="inferred",

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, is_dataclass
 from enum import Enum
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -332,6 +333,7 @@ class ConsistencyAuditAgent(BaseAgent):
 
     def run(self, context: AgentContext) -> AgentResult:
         audit = _context_value(context, "audit")
+        audit_error = ""
         if audit is None:
             doc = _load_doc(context)
             scan = _load_scan(context)
@@ -414,6 +416,17 @@ class ExperimentPlannerAgent(BaseAgent):
 
     def run(self, context: AgentContext) -> AgentResult:
         recipe = _context_value(context, "recipe")
+        if isinstance(recipe, str):
+            recipe_path = Path(recipe)
+            if recipe_path.is_file():
+                try:
+                    from ..execute.recipe import load_recipe
+
+                    recipe = load_recipe(recipe_path)
+                except Exception:  # noqa: BLE001 - fall back to planning
+                    recipe = None
+            else:
+                recipe = None
         plan_error = ""
         plan_source = "curated" if recipe is not None else ""
         plan_rationale = ""

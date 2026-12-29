@@ -165,6 +165,9 @@ def evaluate_benchmark(manifest: str | Path, root: Path | None = None) -> Benchm
             )
         )
 
+    if not rows:
+        raise ValueError("benchmark manifest contained no valid case entries")
+
     labels = sorted(_STATUS_VALUES)
     confusion = {expected: {predicted: 0 for predicted in labels} for expected in labels}
     for row in rows:
@@ -177,7 +180,8 @@ def evaluate_benchmark(manifest: str | Path, root: Path | None = None) -> Benchm
     for label in labels:
         tp = confusion[label][label]
         fp = sum(confusion[other][label] for other in labels if other != label)
-        fn = sum(confusion[label][other] for other in labels if other != label)
+        # Include any out-of-set predicted labels in FN so recall is never inflated.
+        fn = sum(count for other, count in confusion[label].items() if other != label)
         precision[label] = tp / (tp + fp) if tp + fp else 0.0
         recall[label] = tp / (tp + fn) if tp + fn else 0.0
 

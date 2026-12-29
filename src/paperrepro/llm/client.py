@@ -92,7 +92,8 @@ class LLMClient:
         return self.settings.llm_available
 
     def _cache_path(self, payload: dict[str, Any]) -> Path:
-        key = hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()[:24]
+        material = {"base_url": self.base_url, "payload": payload}
+        key = hashlib.sha256(json.dumps(material, sort_keys=True).encode("utf-8")).hexdigest()[:24]
         return self.cache_dir / f"{key}.json"
 
     def _post(self, payload: dict[str, Any]) -> dict[str, Any]:
@@ -134,7 +135,7 @@ class LLMClient:
             body = self._post(payload)
             content = body["choices"][0]["message"]["content"]
             return _parse_json(content)
-        except (urllib.error.URLError, TimeoutError, KeyError, IndexError, ValueError, OSError):
+        except (urllib.error.URLError, TimeoutError, KeyError, IndexError, TypeError, ValueError, OSError):
             return None
 
     # -- public enrichment hooks ----------------------------------------- #
@@ -194,15 +195,19 @@ def _parse_json(content: str) -> dict[str, Any] | None:
         content = content.strip("`")
         if content.lower().startswith("json"):
             content = content[4:]
-    start = content.find("{")
-    end = content.rfind("}")
-    if start == -1 or end == -1:
-        return None
-    try:
-        data = json.loads(content[start : end + 1])
-    except ValueError:
-        return None
-    return data if isinstance(data, dict) else None
+    decoder = json.JSONDecoder()
+    pos = 0
+    while True:
+        start = content.find("{", pos)
+        if start == -1:
+            return None
+        try:
+            data, _ = decoder.raw_decode(content, start)
+            if isinstance(data, dict):
+                return data
+        except ValueError:
+            pass
+        pos = start + 1
 
 
 def resolve_settings(settings: Settings | None) -> Settings:

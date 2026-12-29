@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 
 from ..models import Claim, Evidence, RepoScan, SmokeReport
-from ..textutil import aliases_for, snippet
+from ..textutil import snippet
 
 __all__ = ["link_claims", "level_counts"]
 
@@ -28,7 +28,7 @@ def _find_literals(scan: RepoScan, value: str, limit: int = 2) -> list[Evidence]
         return []
     if value in {"0.0", "1.0", "100.0"}:
         return []
-    pattern = re.compile(r"(?<![\d.])" + re.escape(value) + r"(?![\d])")
+    pattern = re.compile(r"(?<![\d.])" + re.escape(value) + r"(?![\d.])")
     hits: list[Evidence] = []
     code_texts = [f for f in scan.files if f.text and f.lang in {"python", "r", "julia", "shell", "config", "text", "javascript"}]
     for f in code_texts:
@@ -71,11 +71,6 @@ def _metric_evidence(scan: RepoScan, claim: Claim, limit: int = 2) -> list[Evide
         out.append(
             Evidence(kind="code", ref=ref, text=_first_text(scan, ref), detail=f"{claim.raw_metric} implementation")
         )
-    if not out:
-        # Fall back to a raw alias scan, which catches one-off metric names.
-        for alias in aliases_for(claim.metric)[:2]:
-            for ref in scan.metric_refs.get(alias, [])[:1]:  # pragma: no cover - aliases are canonical keys
-                out.append(Evidence(kind="code", ref=ref, text=_first_text(scan, ref)))
     return out
 
 
@@ -114,7 +109,7 @@ def link_claims(claims: list[Claim], scan: RepoScan, smoke: SmokeReport) -> None
         if not has_literal:
             claim.gaps.append(f"the reported value {claim.value} appears nowhere in the code or result files")
 
-        if has_metric and has_literal and smoke.passed and (has_dataset or not claim.dataset):
+        if has_metric and smoke.passed and (has_dataset or not claim.dataset):
             claim.level = "E1"
         elif has_metric and (has_dataset or has_literal):
             claim.level = "E2"

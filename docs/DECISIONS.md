@@ -33,30 +33,37 @@ not reproducible, which is a strange property for a reproducibility tool.
 ## D3 - The recipe is the only executable unit
 
 **Decision.** Nothing runs unless it came from a `Recipe`: install commands, data
-commands, one eval command, a metric pattern, tolerances, budget.
+commands, one eval command, a metric pattern, tolerances, budget. Since v0.15,
+`paperrepro run` plans autonomously by default (LLM proposal grounded against
+repository evidence, falling back to deterministic inference) while still
+persisting the full recipe in `plan.md` / `results.json`.
 
-**Rejected.** Letting a model write a shell command and executing it.
+**Rejected.** Letting a model write an unvalidated shell command and executing it.
 
-**Why.** A recipe is reviewable before execution, diffable between runs, and
-serialisable into the report. An inferred recipe requires `--yes`; a curated one
-does not.
+**Why.** A recipe is reviewable before execution (`--plan-only`), diffable
+between runs, and serialisable into the report. `--manual` or
+`PAPERREPRO_AUTONOMY=0` restores the explicit reviewed-plan gate (`--recipe`, or
+`--auto --yes`).
 
 **Cost.** Some repositories need a hand-written recipe, which is the honest state
 of the art.
 
-## D4 - Three model call sites, not nine agents
+## D4 - Deterministic role state machine, not nine chat agents
 
-**Decision.** Paper extraction, explanation of unseen failures, and report prose.
-Everything else is deterministic tooling.
+**Decision.** The orchestrator runs nine **deterministic** role agents
+(`paper_analysis`, `code_analysis`, `consistency_audit`, `experiment_planner`,
+`environment_builder`, `execution`, `result_analysis`, `failure_diagnosis`,
+`research_evaluation`) that exchange structured state over durable files. The
+LLM remains strictly at the edge (optional summary prose, evidence-cited dataset
+suggestion, and repository-grounded recipe proposal with deterministic fallback).
 
-**Rejected.** The nine-agent architecture.
+**Rejected.** Nine free-form conversational LLM agents.
 
-**Why.** Every agent hand-off is a place where evidence is paraphrased or dropped,
-and nine conversational agents multiply latency and cost while making the output
-less reproducible. The state machine and artifacts that an agent framework would
-provide already exist as files.
+**Why.** Every conversational hand-off is a place where evidence is paraphrased
+or dropped, multiplying latency and cost while making outputs non-reproducible.
+Structured deterministic roles keep every transition auditable.
 
-**Cost.** Less "autonomous" prose in intermediate steps. The report is unaffected.
+**Cost.** Less free-form prose in intermediate steps; the report is unaffected.
 
 ## D5 - Files and SQLite before queues and object stores
 

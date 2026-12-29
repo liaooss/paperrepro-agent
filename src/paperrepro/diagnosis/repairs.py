@@ -126,6 +126,10 @@ def propose_api_rename(
             continue
 
         rel = path.relative_to(root).as_posix()
+        try:
+            compile(new_text.replace("\r\n", "\n"), str(path), "exec")
+        except (SyntaxError, ValueError, TypeError):
+            continue
         diff = "".join(
             difflib.unified_diff(
                 old_text.splitlines(keepends=True),
@@ -142,8 +146,10 @@ def propose_api_rename(
         patch_file = store / f"api-rename-{old}.diff"
         backup = store / "backup" / rel
         backup.parent.mkdir(parents=True, exist_ok=True)
-        # The original is written before anything is applied by the caller.
-        backup.write_text(old_text, encoding="utf-8")
+        # Preserve the true original if a previous attempt already backed up this file.
+        if not backup.exists():
+            with backup.open("w", encoding="utf-8", newline="") as fh:
+                fh.write(old_text)
         patch_file.write_text(diff, encoding="utf-8")
 
         return Patch(

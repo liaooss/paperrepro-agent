@@ -71,11 +71,11 @@ def _all_aliases() -> list[str]:
 _ALIASES = _all_aliases()
 _ALIAS_ALT = "|".join(re.escape(a) for a in _ALIASES)
 _FORWARD = re.compile(
-    r"(?P<metric>" + _ALIAS_ALT + r")\s*(?:score|value)?\s*(?:of|is|was|are|were|=|:|reaches|reached|achieves|achieved|attains|attained)\s*(?P<value>-?\d+(?:\.\d+)?)",
+    r"(?<![A-Za-z0-9_])(?P<metric>" + _ALIAS_ALT + r")(?![A-Za-z0-9_])\s*(?:score|value)?\s*(?:of|is|was|are|were|=|:|reaches|reached|achieves|achieved|attains|attained)\s*(?P<value>-?\d+(?:\.\d+)?)",
     re.IGNORECASE,
 )
 _BACKWARD = re.compile(
-    r"(?P<value>-?\d+(?:\.\d+)?)\s*(?:%|percent|points?)?\s*(?P<metric>" + _ALIAS_ALT + r")\b",
+    r"(?P<value>-?\d+(?:\.\d+)?)\s*(?:%|percent|points?)?\s*(?<![A-Za-z0-9_])(?P<metric>" + _ALIAS_ALT + r")\b",
     re.IGNORECASE,
 )
 
@@ -142,7 +142,7 @@ def _clean_result_value(raw: str) -> str:
         if stripped == value:
             break
         value = stripped
-    value = value.replace("%", "").strip()
+    value = value.replace("%", "").rstrip("∗*†‡").strip()
     return value if is_number(value) else ""
 
 
@@ -502,11 +502,12 @@ def extract_claims(doc: PaperDoc) -> list[Claim]:
         claims.extend(_claims_from_table(table, len(claims), doc))
     claims.extend(_claims_from_text(doc, len(claims)))
 
-    # De-duplicate on (metric, value, dataset).
-    seen: set[tuple[str, str, str]] = set()
+    # De-duplicate on (metric, value, dataset, role) so an "Ours" row that ties
+    # a baseline is never dropped in favour of the baseline row.
+    seen: set[tuple[str, str, str, str]] = set()
     unique: list[Claim] = []
     for claim in claims:
-        key = (claim.metric, claim.value, claim.dataset)
+        key = (claim.metric, claim.value, claim.dataset, claim.role)
         if key in seen:
             continue
         seen.add(key)

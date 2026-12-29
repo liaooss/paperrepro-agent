@@ -1,6 +1,22 @@
 # Roadmap
 
-Status as of 2026-12-14 (0.15.0). Phases follow `docs/PROJECT_PLAN.md`.
+Status as of 2026-12-29 (0.22.0). Phases follow `docs/PROJECT_PLAN.md`.
+
+## 0.22.0 - security, correctness & architecture hardening (done)
+
+- Hardened planning (`infer.py`, `autonomous.py`), dataset fetching/linking
+  (`_winapi.CreateJunction` without `cmd /c`, redirect/size/path-traversal
+  guards, streaming downloads), `Recipe` validation, symlink-safe repo scans,
+  loopback `Host`/`Origin` CSRF defenses in Web UI, and strict JSON-RPC
+  handling in MCP.
+- Fixed critical runtime bugs: `batch --yes` & `--orchestrated` runner wiring,
+  `PAPERREPRO_AUTONOMY=0`, `DockerBackend` argv execution on Windows,
+  `LocalBackend` uv venv reuse, subdirectory `restore()`, `mark_download_results()`,
+  `TaskQueue` UTF-8/atomic-write/cancel races, `orchestrator` status mapping &
+  post-run agent context, and `parse.py`/`compare.py`/JSON audit accuracy.
+- Aligned `E1`/`R3` evidence rubric across `matcher.py`, `score.py`, and
+  `RUBRIC.md`; removed contradictions between `viability` and `recommendation`;
+  reused a single prepared environment across multi-seed runs.
 
 ## 0.15.0 - full autonomous operation (done)
 

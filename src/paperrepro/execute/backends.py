@@ -178,13 +178,17 @@ class Backend:
         return result
 
     @staticmethod
-    def _spawn(cmd: str, cwd: Path, timeout_s: int, env: dict[str, str] | None) -> CommandResult:
+    def _spawn(
+        cmd: str | list[str], cwd: Path, timeout_s: int, env: dict[str, str] | None
+    ) -> CommandResult:
         started = time.time()
+        use_shell = isinstance(cmd, str)
+        display_cmd = cmd if isinstance(cmd, str) else " ".join(shlex.quote(str(a)) for a in cmd)
         try:
             proc = subprocess.run(
                 cmd,
                 cwd=str(cwd),
-                shell=True,
+                shell=use_shell,
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
@@ -193,7 +197,7 @@ class Backend:
                 env=env,
             )
             return CommandResult(
-                cmd=cmd,
+                cmd=display_cmd,
                 exit_code=proc.returncode,
                 duration_s=time.time() - started,
                 stdout=proc.stdout or "",
@@ -207,7 +211,7 @@ class Backend:
             if isinstance(err, bytes):
                 err = err.decode("utf-8", "replace")
             return CommandResult(
-                cmd=cmd,
+                cmd=display_cmd,
                 exit_code=124,
                 duration_s=time.time() - started,
                 stdout=out,
@@ -270,6 +274,14 @@ class LocalBackend(Backend):
         venv_python = self._venv_python(venv_dir)
         if not Path(venv_python).exists():
             raise BackendError(f"virtualenv has no interpreter at {venv_python}")
+        # When reusing an existing venv created with --without-pip, remember
+        # to install via uv on subsequent runs (e.g. repair attempts).
+        if not self._use_uv and shutil.which("uv"):
+            pip_probe = self._spawn(
+                f'"{venv_python}" -m pip --version', self.workdir, 30, self._process_env()
+            )
+            if not pip_probe.ok:
+                self._use_uv = True
         # Some machines let a venv be created but block that copied python.exe
         # from writing into the paper's checkout. Keep the isolated packages,
         # but execute with the host interpreter that owns the same stdlib.
@@ -456,7 +468,6 @@ class DockerBackend(Backend):
 
     def run(self, cmd: str, timeout_s: int, log_name: str, env: dict[str, str] | None = None) -> CommandResult:
         docker = shutil.which("docker") or "docker"
-        gpu = "--gpus all " if self.gpu else ""
         extra = {
             "HF_HOME": "/work/.hf-cache",
             "HF_HUB_CACHE": "/work/.hf-cache/hub",
@@ -464,19 +475,16 @@ class DockerBackend(Backend):
             "PYTHONUNBUFFERED": "1",
         }
         extra.update(env or {})
-        # Values can contain spaces, quotes or Windows paths. Interpolating
-        # them into `docker run -e K="V"` without quoting breaks the shell
-        # command or silently changes the environment inside the container.
-        env_flags = " ".join(
-            f"-e {shlex.quote(f'{key}={value}')}" for key, value in extra.items()
-        )
-        inner = shlex.quote(substitute(cmd, "python"))
-        mount = shlex.quote(f"{self.workdir.as_posix()}:/work")
-        full = (
-            f"{shlex.quote(docker)} run --rm {gpu}-v {mount} -w /work {env_flags} "
-            f"{self.image} bash -lc {inner}"
-        )
-        result = self._spawn(full, self.workdir, timeout_s, os.environ.copy())
+        # Pass an argv list (shell=False) so spaces, quotes and Windows paths
+        # cannot break or inject into the host shell (cmd.exe or /bin/sh).
+        argv: list[str] = [docker, "run", "--rm"]
+        if self.gpu:
+            argv.extend(["--gpus", "all"])
+        argv.extend(["-v", f"{self.workdir.as_posix()}:/work", "-w", "/work"])
+        for key, value in extra.items():
+            argv.extend(["-e", f"{key}={value}"])
+        argv.extend([self.image, "bash", "-lc", substitute(cmd, "python")])
+        result = self._spawn(argv, self.workdir, timeout_s, os.environ.copy())
         return self._record(result, log_name)
 
 

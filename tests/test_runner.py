@@ -186,7 +186,7 @@ class TestRunCaseWiring(unittest.TestCase):
                 )
 
             levels = {claim.id: claim.level for claim in assessment.claims}
-            self.assertEqual(levels["C01"], "E2")
+            self.assertEqual(levels["C01"], "E1")
             rc17 = [f.detail for f in assessment.findings if f.rule_id == "RC17"]
             self.assertFalse(any("C01" in detail for detail in rc17))
             self.assertIn("Static risk findings", assessment.markdown)

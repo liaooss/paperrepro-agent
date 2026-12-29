@@ -170,7 +170,9 @@ def execute_recipe(
 
     def step(cmd: str, label: str, env: dict[str, str] | None = None) -> CommandResult:
         if time.time() >= deadline:
-            return CommandResult(cmd=cmd, exit_code=124, duration_s=0.0, timed_out=True)
+            r = CommandResult(cmd=cmd, exit_code=124, duration_s=0.0, timed_out=True)
+            result.commands.append(r)
+            return r
         r = backend.run(expand(cmd), remaining(), label, env=env)
         result.commands.append(r)
         return r
@@ -187,9 +189,11 @@ def execute_recipe(
             return True
 
         # Install before data: a download/preparation script may import a
-        # dependency declared by the release. The plan printed to the user has
-        # always shown this order.
-        if run_group(recipe.install, "install") and run_group(recipe.data, "data"):
+        # dependency declared by the release. DockerBackend already ran
+        # recipe.install during `docker build`, so skip repeating it inside
+        # each ephemeral container.
+        install_ok = True if backend.name == "docker" else run_group(recipe.install, "install")
+        if install_ok and run_group(recipe.data, "data"):
             step(recipe.eval_cmd, "99-eval", env=recipe.env or None)
     except BackendError as exc:
         # Preparation can fail after construction (no daemon, no interpreter).

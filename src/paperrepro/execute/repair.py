@@ -108,6 +108,7 @@ class RepairAction:
     detail: str
     patch_path: str = ""
     backup_path: str = ""
+    rel_path: str = ""
     # Environment-only recipe changes: install/timeout/env. Never touches
     # metric, eval_cmd, data or any model/training parameter.
     recipe_patch: dict = field(default_factory=dict)
@@ -121,6 +122,7 @@ class RepairAction:
             "detail": self.detail,
             "patch_path": self.patch_path,
             "backup_path": self.backup_path,
+            "rel_path": self.rel_path,
             "recipe_patch": dict(self.recipe_patch),
             "ok": self.ok,
         }
@@ -132,34 +134,49 @@ def _requirements_files(workdir: Path) -> list[Path]:
 
 def _unpin(workdir: Path, package: str, version: str, patch_dir: Path) -> RepairAction | None:
     """Drop a `==version` pin that no longer resolves, keeping the old line as a patch."""
-    target_line = f"{package}=={version}"
+    target_line = f"{package}=={version}".lower().replace("_", "-")
     for path in _requirements_files(workdir):
         try:
-            text = path.read_text(encoding="utf-8", errors="replace")
+            with path.open("r", encoding="utf-8", errors="replace", newline="") as fh:
+                text = fh.read()
         except OSError:
             continue
-        for line in text.splitlines():
-            stripped = line.strip()
-            if stripped.replace(" ", "") != target_line:
+        raw_lines = text.splitlines(keepends=True)
+        for idx, raw_line in enumerate(raw_lines):
+            ending = ""
+            if raw_line.endswith("\r\n"):
+                ending, line = "\r\n", raw_line[:-2]
+            elif raw_line.endswith("\n"):
+                ending, line = "\n", raw_line[:-1]
+            else:
+                line = raw_line
+            core = line.split("#", 1)[0].split(";", 1)[0].strip()
+            norm = core.replace(" ", "").lower().replace("_", "-")
+            if norm != target_line:
                 continue
-            new_text = text.replace(line, f"{package}", 1)
+            raw_lines[idx] = f"{package}{ending}"
+            new_text = "".join(raw_lines)
             patch_dir.mkdir(parents=True, exist_ok=True)
             rel = path.relative_to(workdir).as_posix()
             patch = patch_dir / f"unpin-{package.lower()}.diff"
             backup = patch_dir / "backup" / rel
             backup.parent.mkdir(parents=True, exist_ok=True)
-            backup.write_text(text, encoding="utf-8")
+            if not backup.exists():
+                with backup.open("w", encoding="utf-8", newline="") as fh:
+                    fh.write(text)
             patch.write_text(
                 f"--- a/{rel}\n+++ b/{rel}\n-{line}\n+{package}\n", encoding="utf-8"
             )
-            path.write_text(new_text, encoding="utf-8")
+            with path.open("w", encoding="utf-8", newline="") as fh:
+                fh.write(new_text)
             return RepairAction(
                 attempt=0,
                 failure="ENV_CONFLICT",
                 strategy="unpin",
-                detail=f"{rel}: '{target_line}' -> '{package}' (the pinned wheel no longer exists)",
+                detail=f"{rel}: '{package}=={version}' -> '{package}' (the pinned wheel no longer exists)",
                 patch_path=str(patch),
                 backup_path=str(backup),
+                rel_path=rel,
             )
     return None
 
@@ -232,7 +249,9 @@ def plan_repair(run: RunResult, workdir: Path, policy: RepairPolicy, patch_dir: 
         if patch is None or not validate_patch(workdir, patch):
             return None
         try:
-            (workdir / patch.path).write_text(patch.new_text, encoding="utf-8")
+            target_file = workdir / patch.path
+            with target_file.open("w", encoding="utf-8", newline="") as fh:
+                fh.write(patch.new_text)
         except OSError:
             return None
         return RepairAction(
@@ -242,14 +261,19 @@ def plan_repair(run: RunResult, workdir: Path, policy: RepairPolicy, patch_dir: 
             detail=patch.reason,
             patch_path=patch.patch_path,
             backup_path=patch.backup_path,
+            rel_path=patch.path,
         )
 
     if diagnosis.kind == "MISSING_MODULE" and policy.allow_install:
         match = _MISSING_MODULE.search(text)
         if match:
             module = match.group("module")
-            package = _MODULE_TO_PACKAGE.get(module, module)
-            if re.fullmatch(r"[A-Za-z0-9_.\-]+", package):
+            top = module.split(".", 1)[0]
+            # Never auto-install a name that looks like a missing local module
+            # (or a PyPI typosquat for `utils` / `models`).
+            is_local = (workdir / f"{top}.py").exists() or (workdir / top).is_dir()
+            package = _MODULE_TO_PACKAGE.get(module) or _MODULE_TO_PACKAGE.get(top) or ""
+            if package and not is_local and re.fullmatch(r"[A-Za-z0-9_.\-]+", package):
                 return RepairAction(
                     attempt=0,
                     failure="MISSING_MODULE",
@@ -301,21 +325,32 @@ def restore(actions: list[RepairAction], workdir: Path) -> None:
     A repair is evidence, not a new release: the repository must not gain an
     untracked edit just because we tried something.
     """
-    for action in actions:
+    seen: set[str] = set()
+    for action in reversed(actions):
         if not action.backup_path:
             continue
         backup = Path(action.backup_path)
         if not backup.exists():
             continue
-        # backups mirror the repository under <out>/repairs/backup/
-        root = backup.parents[1] / "backup"
-        try:
-            rel = backup.relative_to(root)
-        except ValueError:
+        if action.rel_path:
+            rel = Path(action.rel_path)
+        else:
+            # Find the enclosing `backup/` directory rather than assuming depth 1.
+            parts = backup.parts
+            if "backup" not in parts:
+                continue
+            idx = len(parts) - 1 - parts[::-1].index("backup")
+            rel = Path(*parts[idx + 1 :])
+        rel_key = rel.as_posix()
+        if rel_key in seen:
             continue
+        seen.add(rel_key)
         target = workdir / rel
         try:
-            target.write_text(backup.read_text(encoding="utf-8"), encoding="utf-8")
+            with backup.open("r", encoding="utf-8", newline="") as src:
+                original_text = src.read()
+            with target.open("w", encoding="utf-8", newline="") as dst:
+                dst.write(original_text)
         except OSError:
             continue
 
@@ -371,9 +406,19 @@ def run_with_repair(
     actions: list[RepairAction] = []
     current = original
     active = recipe
+    effective_limit = limit_minutes
     try:
         for attempt in range(1, policy.max_attempts + 1):
-            if attempt > 1 and current.status != "ok" and current.failure not in _REPAIRABLE:
+            is_network_timeout = (
+                current.failure == "NETWORK"
+                and bool(_TIMEOUT_HINT.search(_failure_text(current)))
+            )
+            if (
+                attempt > 1
+                and current.status != "ok"
+                and current.failure not in _REPAIRABLE
+                and not is_network_timeout
+            ):
                 break
             action = plan_repair(current, workdir, policy, out_dir / "repairs")
             if action is None:
@@ -381,13 +426,15 @@ def run_with_repair(
             action.attempt = attempt
             actions.append(action)
             active = _apply_patch(active, action.recipe_patch)
+            if action.strategy == "extend_timeout" and effective_limit is not None:
+                effective_limit = min(effective_limit * 2, 1440)
 
             current = execute_recipe(
                 active,
                 workdir=workdir,
                 out_dir=out_dir / f"attempt-{attempt + 1}",
                 backend_name=backend_name,
-                limit_minutes=limit_minutes,
+                limit_minutes=effective_limit,
                 gpu=gpu,
             )
             action.ok = current.status == "ok"

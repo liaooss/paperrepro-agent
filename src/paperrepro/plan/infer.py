@@ -114,6 +114,30 @@ _HF_PYTHON = (
 )
 
 
+_UNSAFE_CMD = re.compile(r"[;&|`$<>\\^%!]|[\r\n]")
+_SAFE_HF_REPO = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
+_SAFE_PATH_CHARS = re.compile(r"^[A-Za-z0-9._/\-*?]+$")
+
+
+def _is_safe_rel_path(path_text: str) -> bool:
+    """True for a clean relative path with no traversal or shell metacharacters."""
+    if not path_text or path_text.startswith(("/", "\\")):
+        return False
+    if re.match(r"^[A-Za-z]:", path_text):
+        return False
+    norm = path_text.replace("\\", "/")
+    if any(part == ".." for part in norm.split("/")):
+        return False
+    return not _UNSAFE_CMD.search(path_text)
+
+
+def _quote_if_needed(path_text: str) -> str:
+    """Keep simple paths readable; double-quote paths containing whitespace."""
+    if any(ch.isspace() for ch in path_text):
+        return f'"{path_text}"'
+    return path_text
+
+
 def _readme_pip_install(scan: RepoScan) -> str:
     """Find an explicit dependency install line in the README.
 
@@ -130,6 +154,8 @@ def _readme_pip_install(scan: RepoScan) -> str:
         pkgs = match.group("pkgs").strip()
         if not pkgs or pkgs.startswith(("-e", "-r", ".")) or _PIP_BOOTSTRAP.fullmatch(pkgs):
             continue
+        if _UNSAFE_CMD.search(pkgs):
+            continue
         return f"{{pip}} install {pkgs}"
     return ""
 
@@ -140,7 +166,7 @@ def _default_checkpoint_mode(scan: RepoScan) -> str:
         if file.lang != "python" or not file.text:
             continue
         match = re.search(
-            r"add_argument\(\s*['\"]--mode['\"].*?default=['\"](uni|multi)['\"]",
+            r"add_argument\(\s*['\"]--mode['\"][^)]*default=['\"](uni|multi)['\"]",
             file.text,
             re.DOTALL,
         )
@@ -169,25 +195,30 @@ def _readme_checkpoint_downloads(scan: RepoScan, default_mode: str = "") -> list
         match = _HF_DOWNLOAD.match(line)
         if not match:
             continue
+        hf_repo = match.group("repo").strip("\"'")
+        if not _SAFE_HF_REPO.fullmatch(hf_repo):
+            continue
         include = match.group("include").strip("\"'")
         if not _WEIGHT_FILE.search(include):
             continue
         root = match.group("dest").strip("\"'")
-        if not root or ".." in Path(root).parts:
+        if not _is_safe_rel_path(root) or not _SAFE_PATH_CHARS.fullmatch(root):
             continue
-        include_path = Path(include)
-        if include_path.is_absolute() or ".." in include_path.parts:
+        if not _is_safe_rel_path(include) or not _SAFE_PATH_CHARS.fullmatch(include):
             continue
+        include_path = Path(include.replace("\\", "/"))
         parent = include_path.parent.as_posix()
         # For `local_dir=.` downloads, huggingface_hub writes bookkeeping under
         # `<local_dir>/.cache/huggingface`. Pointing local_dir at the weight's
         # parent directory keeps that metadata out of a possibly read-only
         # repository root while still placing the file where the code expects.
-        dest = (Path(root) / parent).as_posix() if parent != "." else root
+        dest = (Path(root.replace("\\", "/")) / parent).as_posix() if parent != "." else root.replace("\\", "/")
         fetch = include_path.name
+        if not _is_safe_rel_path(dest) or not _SAFE_PATH_CHARS.fullmatch(fetch):
+            continue
         exists = (Path(scan.root) / dest / fetch).exists()
         command = (
-            f"{_HF_PYTHON} download {match.group('repo')} "
+            f"{_HF_PYTHON} download {hf_repo} "
             f'--include "{fetch}" --local-dir {dest}'
         )
         if command not in seen:
@@ -208,6 +239,12 @@ def _install_steps(scan: RepoScan, notes: list[str]) -> list[str]:
     if _has_manifest(scan, "requirements.txt", root_only=True):
         notes.append("install: requirements.txt found")
         return ["{pip} install -r requirements.txt"]
+    if _has_manifest(scan, "requirements-gpu.txt", root_only=True):
+        notes.append("install: requirements-gpu.txt found")
+        return ["{pip} install -r requirements-gpu.txt"]
+    if _has_manifest(scan, "environment.yml", "environment.yaml", "conda.yml", "conda.yaml", root_only=True):
+        notes.append("install: conda environment file found (use --backend conda or install manually)")
+        return []
     # Script-only release: fall back to an explicit README pip command.
     readme_pip = _readme_pip_install(scan)
     if readme_pip:
@@ -236,13 +273,14 @@ _SETUP_ONLY = (
 
 
 def _referenced_file(rest: str, scan: RepoScan) -> str:
-    """First token of a command line that names a file in the repository."""
+    """Repository-relative path of the first token that names a file in the repo."""
     for token in rest.split():
         if token.startswith("-"):
             continue
-        candidate = token.strip("'\"")
-        if any(f.path == candidate or f.path.endswith("/" + candidate) for f in scan.files):
-            return candidate
+        candidate = token.strip("'\"").replace("\\", "/")
+        for f in scan.files:
+            if f.path == candidate or f.path.endswith("/" + candidate):
+                return f.path
     return ""
 
 
@@ -296,7 +334,11 @@ def _config_driven(scan: RepoScan) -> list[tuple[str, str, str]]:
         stem = Path(f.path).stem.lower()
         if stem not in _EVAL_STEMS + _RUN_STEMS + _TRAIN_STEMS:
             continue
-        found.append((f"{{python}} {f.path} --config {chosen}", f.path, "config-driven"))
+        if _UNSAFE_CMD.search(f.path) or _UNSAFE_CMD.search(chosen):
+            continue
+        found.append(
+            (f"{{python}} {_quote_if_needed(f.path)} --config {_quote_if_needed(chosen)}", f.path, "config-driven")
+        )
     return found
 
 
@@ -339,16 +381,22 @@ def _makefile_entry_commands(scan: RepoScan) -> list[tuple[str, str, str]]:
             continue
         target = ""
         for line in text.splitlines():
-            m = re.match(r"^([\w-]+)\s*:", line)
-            if m:
+            stripped_rule = line.strip()
+            if stripped_rule.startswith(".PHONY"):
+                target = ""
+                continue
+            m = re.match(r"^([A-Za-z0-9_.-]+)\s*:", line)
+            if m and not line.startswith("\t"):
                 target = m.group(1).lower()
+                continue
             if not _MAKEFILE_TARGET.search(target):
                 continue
-            cmd = _PYTHON_CMD.match(line.strip().lstrip("\t"))
+            cmd_line = line.strip().lstrip("\t").lstrip("@-")
+            cmd = _PYTHON_CMD.match(cmd_line)
             if not cmd:
                 continue
             rest = cmd.group("rest").strip()
-            if rest.lower().startswith(_SETUP_ONLY):
+            if _UNSAFE_CMD.search(rest) or rest.lower().startswith(_SETUP_ONLY):
                 continue
             ref = _referenced_file(rest, scan)
             if ref and _experiment_content_score(_find_file_text(scan, ref)) >= 1:
@@ -369,6 +417,8 @@ def _candidate_commands(scan: RepoScan) -> list[tuple[str, str, str]]:
         if not match:
             continue
         rest = match.group("rest").strip()
+        if _UNSAFE_CMD.search(rest):
+            continue
         low = rest.lower()
         if low.startswith(_SETUP_ONLY):
             continue
@@ -382,9 +432,9 @@ def _candidate_commands(scan: RepoScan) -> list[tuple[str, str, str]]:
 
     for ref in scan.entry_points:
         path = ref.split(":")[0]
-        if _EXCLUDE_STEM.match(Path(path).stem.lower()):
+        if _EXCLUDE_STEM.match(Path(path).stem.lower()) or _UNSAFE_CMD.search(path):
             continue
-        found.append((f"{{python}} {path}", path, "entry point"))
+        found.append((f"{{python}} {_quote_if_needed(path)}", path, "entry point"))
 
     # A `run.py --config configs/x.yaml` beats a bare `run.py`: it is the
     # command the release actually expects.
@@ -604,7 +654,7 @@ def infer_recipe(
         )
     if provided:
         notes.append(f"data: {len(provided)} dataset(s) taken from user data root {data_root}")
-    elif cached:
+    if cached:
         notes.append(f"data: {len(cached)} dataset(s) reused from verified cache")
     if data_root:
         missing = [

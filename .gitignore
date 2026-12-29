@@ -5,6 +5,8 @@ __pycache__/
 build/
 dist/
 .venv/
+.venv*/
+.uv-cache/
 venv/
 .env
 .pytest_cache/
@@ -26,6 +28,7 @@ Thumbs.db
 .idea/
 paperrepro-agent/
 paperrepro-paper-*/
+paperrepro-plan-*/
 paperrepro-test-*/
 tmp*/
 

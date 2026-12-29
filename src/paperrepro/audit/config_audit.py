@@ -82,11 +82,11 @@ _ARG_ALIASES = {
     "numepochs": "epochs",
     "nepochs": "epochs",
     "wd": "weight_decay",
-    "weight_decay_rate": "weight_decay",
+    "weightdecayrate": "weight_decay",
     "optim": "optimizer",
-    "optimizer_name": "optimizer",
-    "img_size": "image_size",
-    "input_size": "image_size",
+    "optimizername": "optimizer",
+    "imgsize": "image_size",
+    "inputsize": "image_size",
     "resolution": "image_size",
     "average": "f1_average",
     "averaging": "f1_average",
@@ -97,32 +97,32 @@ _ARG_ALIASES = {
 AUDITABLE: dict[str, tuple[str, str, str]] = {
     "learning_rate": (
         r"(?:learning\s+rate|\blr\b)\D{0,25}?" + _NUM,
-        r"(?:learning_rate|\blr\b|\bLR\b)\s*[:=]\s*" + _NUM,
+        r"(?:learning_rate|\blr\b|\bLR\b)['\"]?\s*[:=]\s*" + _NUM,
         "number",
     ),
     "batch_size": (
         r"batch\s*size\D{0,15}?" + _NUM,
-        r"batch_size\s*[:=]\s*" + _NUM,
+        r"batch_size['\"]?\s*[:=]\s*" + _NUM,
         "number",
     ),
     "epochs": (
         r"(?:epochs?|training\s+steps)\D{0,12}?" + _NUM,
-        r"epochs?\s*[:=]\s*" + _NUM,
+        r"epochs?['\"]?\s*[:=]\s*" + _NUM,
         "number",
     ),
     "weight_decay": (
         r"weight\s+decay\D{0,15}?" + _NUM,
-        r"weight_decay\s*[:=]\s*" + _NUM,
+        r"weight_decay['\"]?\s*[:=]\s*" + _NUM,
         "number",
     ),
     "dropout": (
         r"dropout\D{0,15}?" + _NUM,
-        r"dropout(?:_rate)?\s*[:=]\s*" + _NUM,
+        r"dropout(?:_rate)?['\"]?\s*[:=]\s*" + _NUM,
         "number",
     ),
     "optimizer": (
         r"\b(AdamW|Adam|SGD|RMSprop|Adagrad|LAMB)\b",
-        r"optimizer\s*[:=]\s*['\"]?(\w+)",
+        r"optimizer['\"]?\s*[:=]\s*(?:(?:[A-Za-z_]\w*\.)+optim\.|optim\.)?['\"]?(\w+)",
         "name",
     ),
     # Preprocessing: a 224 vs 256 crop is a silent source of "why is my number
@@ -130,28 +130,28 @@ AUDITABLE: dict[str, tuple[str, str, str]] = {
     "image_size": (
         r"(?:resiz\w*\s+(?:to|at)|resolution\s+of|input\s+size\s+of|crop\s+size\s+of|"
         r"images?\s+(?:are|were)\s+(?:resized|cropped)\s+to)\s*(\d{2,4})",
-        r"(?:image_size|img_size|input_size|resize|resolution)\s*[:=(]\s*\(?\s*['\"]?\s*(\d{2,4})",
+        r"(?:image_size|img_size|input_size|resize|resolution)['\"]?\s*[:=(]\s*\(?\s*['\"]?\s*(\d{2,4})",
         "number",
     ),
     # Metric definition: macro-F1 and micro-F1 are different numbers with the
     # same name, and reviewers do ask which one was used.
     "f1_average": (
         r"\b(macro|micro|weighted)[-\s]?(?:averaged?\s*)?f1\b",
-        r"(?:average|averaging)\s*[:=]\s*['\"]?(macro|micro|weighted|binary)",
+        r"(?:average|averaging)['\"]?\s*[:=]\s*['\"]?(macro|micro|weighted|binary)",
         "enum",
     ),
     # Which split the number was measured on: comparing a validation number with
     # a test number is the classic apples-to-oranges baseline mistake.
     "split": (
         r"\b(train|training|validation|val|test)\s+(?:set|split|subset)\b",
-        r"split\s*[:=]\s*['\"]?(train|val|valid|validation|test)\b",
+        r"split['\"]?\s*[:=]\s*['\"]?(train|val|valid|validation|test)\b",
         "enum",
     ),
     # Per-channel normalisation constants: a different mean shifts every input
     # and quietly moves the accuracy.
     "norm_mean": (
         r"(?:mean|means)\s*(?:of|:)?\s*[\[(]?\s*(0?\.\d+)\s*,\s*(0?\.\d+)\s*,\s*(0?\.\d+)",
-        r"(?:mean|MEAN)\s*[:=]\s*[\[(]\s*(0?\.\d+)\s*,\s*(0?\.\d+)\s*,\s*(0?\.\d+)",
+        r"(?:mean|MEAN)['\"]?\s*[:=]\s*[\[(]\s*(0?\.\d+)\s*,\s*(0?\.\d+)\s*,\s*(0?\.\d+)",
         "tuple",
     ),
 }
@@ -299,7 +299,7 @@ def _ast_hits(scan: RepoScan) -> dict[str, tuple[str, str]]:
         if raw_value is None:
             return
         if isinstance(raw_value, (list, tuple)):
-            if not all(isinstance(v, (int, float)) for v in raw_value):
+            if not all(not isinstance(v, bool) and isinstance(v, (int, float)) for v in raw_value):
                 return
             raw = "/".join(str(v) for v in raw_value)
         elif isinstance(raw_value, bool):
@@ -322,10 +322,16 @@ def _ast_hits(scan: RepoScan) -> dict[str, tuple[str, str]]:
                 and isinstance(node.func, ast.Attribute)
                 and node.func.attr == "add_argument"
                 and node.args
-                and isinstance(node.args[0], ast.Constant)
-                and isinstance(node.args[0].value, str)
             ):
-                param = _ast_param(node.args[0].value)
+                param = ""
+                for arg in node.args:
+                    if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                        cand = _ast_param(arg.value)
+                        if cand in AUDITABLE:
+                            param = cand
+                            break
+                if not param:
+                    continue
                 for kw in node.keywords:
                     if kw.arg == "default":
                         offer(param, kw.value, kw.value.lineno, f.path)

@@ -37,11 +37,11 @@ _EXTRA_METRIC_TERMS: dict[str, tuple[str, ...]] = {
 }
 
 _SUPPORTED_ALIASES: dict[str, tuple[str, ...]] = {
-    "accuracy": ("accuracy", "acc", "top-1", "top1", "top 1", "top-1 accuracy"),
-    "mae": ("mae", "mean absolute error"),
-    "rmse": ("rmse", "root mean squared error", "root mean square error"),
-    "r2": ("r2", "r^2", "r squared", "r-squared", "r2 score"),
-    "auroc": ("auroc", "roc-auc", "roc auc", "auc", "area under roc curve"),
+    "accuracy": ("accuracy", "acc", "top1", "top1accuracy"),
+    "mae": ("mae", "meanabsoluteerror"),
+    "rmse": ("rmse", "rootmeansquarederror", "rootmeansquareerror"),
+    "r2": ("r2", "rsquared", "r2score", "coefficientofdetermination"),
+    "auroc": ("auroc", "rocauc", "auc", "areaunderroccurve"),
 }
 
 # Result files are read, never invented. Bounded scans keep a large repository
@@ -594,8 +594,8 @@ class DomainAdapter(ABC):
         mapped = self.RESULT_METRICS.get(text.lower()) or self.RESULT_METRICS.get(compact)
         if mapped:
             return mapped
-        canonical, _, _ = normalize_metric(text)
-        if canonical and canonical != text:
+        canonical, _, supported = normalize_metric(text)
+        if supported and canonical:
             return canonical
         mapped = metric_canonical(text)
         if mapped:
@@ -752,6 +752,9 @@ class DomainAdapter(ABC):
 
     def _normalise_metric_value(self, metric: str, value: float) -> float:
         """Put percentage-style values on the 0..1 scale used by the paper."""
+        # R^2 can be arbitrarily negative on poor fits and is not a percentage.
+        if metric == "r2":
+            return value
         if metric in self.FRACTION_METRICS and abs(value) > 1.5:
             return value / 100.0
         return value

@@ -7,6 +7,7 @@ lets a reviewer argue with a specific rule instead of with "the AI".
 
 from __future__ import annotations
 
+import ast
 import re
 import sys
 from pathlib import Path
@@ -46,7 +47,11 @@ _MANUAL_DATA = re.compile(
     r"licen[cs]e\s+agreement|restricted\s+access)",
     re.IGNORECASE,
 )
-_IMPORT = re.compile(r"^[ \t]*(?:from[ \t]+([A-Za-z_]\w*)|import[ \t]+([A-Za-z_]\w*(?:[ \t]*,[ \t]*[A-Za-z_]\w*)*))", re.MULTILINE)
+_IMPORT = re.compile(
+    r"^[ \t]*(?:from[ \t]+([A-Za-z_]\w*)(?:\.[A-Za-z_]\w*)*[ \t]+import\b"
+    r"|import[ \t]+([A-Za-z_]\w*(?:[ \t]*,[ \t]*[A-Za-z_]\w*)*))",
+    re.MULTILINE,
+)
 _GPU_USE = re.compile(r"(cuda|\.to\(\s*device|torch\.device|nvidia-smi|DataParallel|DistributedDataParallel)")
 _GPU_DOC = re.compile(r"\b(gpu|cuda|a100|v100|h100|rtx|nvidia)\b", re.IGNORECASE)
 _UNPINNED = re.compile(r"^([A-Za-z0-9_.\-]+)(\[[^\]]*\])?\s*$")
@@ -333,14 +338,51 @@ def _declared_dependency_names(scan: RepoScan) -> set[str]:
 def _rc13(scan: RepoScan) -> list[Finding]:
     stdlib = getattr(sys, "stdlib_module_names", frozenset())
     local = {Path(f.path).stem for f in scan.files if f.lang == "python"}
-    local |= {
-        p.name for p in Path(scan.root).iterdir() if p.is_dir() and (p / "__init__.py").exists()
-    }
+    root_path = Path(scan.root)
+    if root_path.is_dir():
+        try:
+            local |= {
+                p.name for p in root_path.iterdir() if p.is_dir() and (p / "__init__.py").exists()
+            }
+        except OSError:
+            pass
+    # Also recognise packages inside src/ layout or inferred from scanned files.
+    for f in scan.files:
+        if f.lang == "python":
+            parts = Path(f.path).parts
+            if len(parts) > 1:
+                local.add(parts[0])
+                if parts[0] == "src" and len(parts) > 2:
+                    local.add(parts[1])
     declared = _declared_dependency_names(scan)
 
     missing: dict[str, str] = {}
     for f in scan.files:
         if f.lang != "python" or not f.text:
+            continue
+        try:
+            tree = ast.parse(f.text)
+        except (SyntaxError, ValueError):
+            tree = None
+        if tree is not None:
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    for alias in node.names:
+                        root = alias.name.split(".")[0]
+                        if not root or root in stdlib or root in local or root in {"__future__", "typing_extensions"}:
+                            continue
+                        distribution = _IMPORT_ALIASES.get(root.lower(), root).lower().replace("-", "_").replace(".", "_")
+                        if root.lower() in declared or distribution in declared:
+                            continue
+                        missing.setdefault(root, f"{f.path}:{getattr(node, 'lineno', 1)}")
+                elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                    root = node.module.split(".")[0]
+                    if not root or root in stdlib or root in local or root in {"__future__", "typing_extensions"}:
+                        continue
+                    distribution = _IMPORT_ALIASES.get(root.lower(), root).lower().replace("-", "_").replace(".", "_")
+                    if root.lower() in declared or distribution in declared:
+                        continue
+                    missing.setdefault(root, f"{f.path}:{getattr(node, 'lineno', 1)}")
             continue
         for m in _IMPORT.finditer(f.text):
             raw = m.group(1) or m.group(2) or ""
@@ -348,7 +390,7 @@ def _rc13(scan: RepoScan) -> list[Finding]:
                 root = module.split(".")[0]
                 if not root or root in stdlib or root in local:
                     continue
-                distribution = _IMPORT_ALIASES.get(root, root).lower().replace("-", "_").replace(".", "_")
+                distribution = _IMPORT_ALIASES.get(root.lower(), root).lower().replace("-", "_").replace(".", "_")
                 if root.lower() in declared or distribution in declared:
                     continue
                 if root in {"__future__", "typing_extensions"}:
@@ -421,7 +463,7 @@ def _rc16(scan: RepoScan) -> list[Finding]:
 
 
 def _rc17(claims: list[Claim]) -> list[Finding]:
-    unmatched = [c for c in claims if c.level == "X"]
+    unmatched = [c for c in claims if c.role == "paper" and c.level == "X"]
     if not unmatched:
         return []
     listed = ", ".join(c.id for c in unmatched[:6])

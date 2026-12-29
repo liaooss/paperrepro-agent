@@ -71,8 +71,10 @@ class TestSelection(unittest.TestCase):
         ) as spawn:
             backend.run("python -c 'print(1)'", 60, "env", env={"PYTHONPATH": "E:/my path/site-packages"})
         cmd = spawn.call_args.args[0]
-        self.assertIn("'PYTHONPATH=E:/my path/site-packages'", cmd)
-        self.assertIn("bash -lc", cmd)
+        self.assertIsInstance(cmd, list)
+        self.assertIn("PYTHONPATH=E:/my path/site-packages", cmd)
+        self.assertIn("bash", cmd)
+        self.assertIn("-lc", cmd)
 
     def test_image_name_is_deterministic(self):
         first = DockerBackend(self.work, _recipe(), self.artifacts).image

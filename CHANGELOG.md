@@ -4,6 +4,84 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.22.0] - 2026-12-29
+
+Comprehensive security hardening, runtime/accuracy fixes, and Phase 3
+architecture alignment across planning, execution, orchestration, surfaces, and
+evaluation.
+
+### Security
+
+- **Planning injection guards**: rejected shell metacharacters and absolute
+  `--local-dir` traversal in `plan/infer.py`; removed substring bypasses,
+  `-c` execution, and Windows `cmd.exe` metacharacters (`%`, `^`, `!`) from
+  `plan/autonomous.py._grounded()`.
+- **Safe dataset fetching and linking**: replaced `cmd /c mklink /J` and
+  `cmd /c rmdir` with Win32 `_winapi.CreateJunction` / `os.rmdir`; rejected `..`
+  and absolute destinations; hardened `_FETCH_SCRIPT` with destination
+  confinement, redirect host checks, streaming downloads, archive size/member
+  caps, non-regular tar member rejection, `safe(name)` for non-archives, and
+  append-only `MANIFEST.txt`.
+- **Recipe & scan boundaries**: validated `recipe.python`, numeric bounds,
+  `metric_regex`, and `seeds` in `execute/recipe.py`; skipped symlinks and
+  enforced repository-root containment in `ingest/repo.py`.
+- **Web & MCP hardening**: enforced loopback `Host` / `Origin` checks, security
+  headers, `.queue` blocking under `/file/`, and safe draining of rejected
+  small POST bodies in `webapp.py`; added JSON-RPC request validation, line
+  size limits, `confirm=false` rejection, and graceful queue shutdown in
+  `mcp_server.py`.
+
+### Fixed
+
+- Wired `batch --yes`, `batch --orchestrated` (`runner=runner`), and
+  `PAPERREPRO_AUTONOMY=0`; forwarded `data_root` into `autonomous_plan()` and
+  honored `autonomy_llm_required` when LLM proposals fail grounding.
+- Switched `DockerBackend.run()` to argv lists (`shell=False`) for Windows
+  compatibility; skipped duplicate `install` inside Docker runs; preserved
+  `uv` mode when reusing an existing `--without-pip` venv; recorded timed-out
+  steps in `runner.py`.
+- Fixed subdirectory patch restoration and backup preservation in
+  `execute/repair.py` and `diagnosis/repairs.py` (with CRLF-safe `compile()`
+  validation before writes); avoided auto-installing local module names;
+  extended effective `limit_minutes` on timeout retries and enabled `NETWORK`
+  timeout retry.
+- Fixed `TaskQueue` `_PACKAGE_SRC`, UTF-8 subprocess decoding on Windows,
+  thread-safe atomic writes with retries, cancel-vs-claim/start races, process
+  tree termination, bounded EOF log tailing, and queue-dir output isolation.
+- Fixed `mark_download_results()` marking successful downloads as failed,
+  `mark_cached_datasets()` overwriting `user_provided` datasets, temporary
+  harness/plan directory cleanup, and adapter-recovered metric status updates.
+- Fixed `orchestrator` mapping `INSUFFICIENT_EVIDENCE` to `COMPLETED` and
+  passing `RunAssessment` directly as `run` to post-run agents; fixed
+  `ConsistencyAuditAgent` `UnboundLocalError`, missing `Path` import, and
+  string `recipe` loading in `agents/roles.py`.
+- Hardened metric parsing (`execute/parse.py`: word boundaries, scientific
+  notation, positional groups, final-epoch wins, rejecting `bool`/`NaN`/`Inf`),
+  comparison (`execute/compare.py`: scale only percent/ratio metrics),
+  `adapters/base.py` aliases/capitalized-key leakage/negative `R²`, LaTeX
+  `\%`/`\pm` and PDF `±` visual row matching, prose word boundaries and
+  role-aware dedup in `extract/claims.py`, JSON config keys and AST long flags
+  in `audit/config_audit.py`, AST-based `RC13` and `role == "paper"` `RC17` in
+  `risk/rules.py`, `R3` blocker precedence in `verdict/score.py`, `smoke.py`
+  URL requirements, `llm/client.py` cache keying/`raw_decode`, `research.py`
+  stability (`ok >= 2`), and `benchmark/evaluate.py` recall/empty-manifest
+  handling.
+
+### Changed
+
+- Aligned `E1`/`R3` rubric across `align/matcher.py` and `docs/RUBRIC.md` (no
+  longer requires hardcoded paper literals in source code).
+- Unified `viability` and `recommendation` consistency on `NOT_REPRODUCED`
+  (`AVOID`) and low-viability `REPRODUCED` (`USE_WITH_CONDITIONS`); corrected
+  per-seed cost estimation in `execute/case.py` and report prose.
+- Refactored `execute/seeds.py` to prepare one isolated environment and run
+  `install`/`data` once across all seeds.
+- Synchronized `docs/DECISIONS.md`, `docs/ROADMAP.md`, and
+  `docs/ARCHITECTURE.md` with current autonomous/deterministic-role behavior;
+  updated `.gitignore` for `.venv*/`, `.uv-cache/`, and `paperrepro-plan-*/`.
+- Full suite: 471 tests pass (16 new regression tests in
+  `tests/test_regressions.py`); Ruff reports no findings.
+
 ## [0.21.10] - 2026-12-20
 
 Fixes the MCP assess report for papers with no extracted claims.

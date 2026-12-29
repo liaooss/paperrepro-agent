@@ -46,7 +46,7 @@ def decide(
     other_blockers = [f for f in findings if f.severity == "blocker" and not f.author_dependent]
 
     x_ratio = counts.get("X", 0) / n
-    if counts.get("E1", 0) == n:
+    if counts.get("E1", 0) == n and not author_blockers and not other_blockers:
         verdict = "R3"
         reasons.append(f"All {n} paper claims reached executable evidence.")
     elif x_ratio > 0.5:

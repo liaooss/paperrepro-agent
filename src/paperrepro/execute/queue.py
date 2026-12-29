@@ -26,7 +26,7 @@ __all__ = ["QueueJob", "TaskQueue", "TERMINAL_STATES"]
 
 TERMINAL_STATES = {"succeeded", "failed", "cancelled"}
 _ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,40}$")
-_PACKAGE_SRC = Path(__file__).resolve().parents[2] / "src"
+_PACKAGE_SRC = Path(__file__).resolve().parents[2]
 
 
 def _now() -> str:
@@ -35,9 +35,46 @@ def _now() -> str:
 
 def _atomic_write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + f".{os.getpid()}.tmp")
-    tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
+    token = f"{os.getpid()}.{threading.get_ident()}.{uuid.uuid4().hex[:6]}"
+    tmp = path.with_name(f"{path.name}.{token}.tmp")
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        last_exc: OSError | None = None
+        for attempt in range(5):
+            try:
+                os.replace(tmp, path)
+                return
+            except PermissionError as exc:
+                last_exc = exc
+                if attempt < 4:
+                    time.sleep(0.01 * (attempt + 1))
+        if last_exc is not None:
+            raise last_exc
+    finally:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+
+
+def _kill_process_tree(pid: int) -> None:
+    """Terminate a spawned job and its child processes."""
+    if os.name == "nt":
+        subprocess.run(
+            ["taskkill", "/PID", str(pid), "/T", "/F"],
+            capture_output=True,
+            text=True,
+            errors="replace",
+        )
+        return
+    try:
+        os.killpg(pid, signal.SIGTERM)
+    except OSError:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
 
 
 def _append_jsonl(path: Path, payload: dict[str, Any]) -> None:
@@ -268,21 +305,43 @@ class TaskQueue:
         path = self._job_dir(job_id) / "output.log"
         if not path.is_file():
             return ""
-        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-        return "\n".join(lines[-tail:]) if tail else "\n".join(lines)
+        if not tail or tail <= 0:
+            return path.read_text(encoding="utf-8", errors="replace")
+        # Read backwards in bounded chunks so polling large logs stays fast.
+        chunk_size = 8192
+        data = b""
+        with path.open("rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            pos = handle.tell()
+            while pos > 0 and data.count(b"\n") <= tail:
+                read_size = min(chunk_size, pos)
+                pos -= read_size
+                handle.seek(pos)
+                data = handle.read(read_size) + data
+        lines = data.decode("utf-8", errors="replace").splitlines()
+        return "\n".join(lines[-tail:])
 
     def cancel(self, job_id: str) -> QueueJob:
         job = self.get(job_id)
         if job.state in TERMINAL_STATES:
             return job
+        was_queued = job.state == "queued"
         job.state = "cancelled"
         job.updated_at = _now()
         job.error = "cancelled by user"
         self._save(job)
+        if was_queued:
+            claim = self._job_dir(job.id) / "claim"
+            try:
+                fd = os.open(claim, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                    handle.write("cancelled")
+            except FileExistsError:
+                pass
         self._append(job.id, "cancelled", "job cancelled")
         if job.pid:
             try:
-                os.kill(int(job.pid), signal.SIGTERM)
+                _kill_process_tree(int(job.pid))
             except (OSError, ValueError):
                 pass
         with self._cv:
@@ -290,22 +349,28 @@ class TaskQueue:
         return job
 
     def wait(self, job_id: str, timeout: float | None = None) -> QueueJob:
-        deadline = time.time() + timeout if timeout else None
+        deadline = time.time() + timeout if timeout is not None else None
         while True:
             job = self.get(job_id)
             if job.state in TERMINAL_STATES:
                 return job
-            if deadline and time.time() >= deadline:
+            if deadline is not None and time.time() >= deadline:
                 return job
             time.sleep(0.05)
 
     # -- internals ------------------------------------------------------- #
     def _under_root(self, target: Path) -> bool:
         try:
-            target.resolve().relative_to(self.root.parent.resolve())
-            return True
+            resolved = target.resolve()
+            resolved.relative_to(self.root.parent.resolve())
         except ValueError:
             return False
+        # Never allow job output to overwrite the queue's own state directory.
+        try:
+            resolved.relative_to(self.root.resolve())
+            return False
+        except ValueError:
+            return True
 
     def _job_dir(self, job_id: str) -> Path:
         if not _ID_RE.match(job_id):
@@ -329,22 +394,34 @@ class TaskQueue:
             return False
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(self._owner)
-        job.state = "running"
-        job.owner = self._owner
-        job.updated_at = _now()
-        self._save(job)
+        try:
+            fresh = self.get(job.id)
+        except (KeyError, OSError, ValueError):
+            return False
+        if fresh.state != "queued":
+            return False
+        fresh.state = "running"
+        fresh.owner = self._owner
+        fresh.updated_at = _now()
+        self._save(fresh)
+        job.state = fresh.state
+        job.owner = fresh.owner
+        job.updated_at = fresh.updated_at
         self._append(job.id, "running", "worker claimed job", owner=self._owner)
         return True
 
     def _loop(self) -> None:
         while not self._stop.is_set():
-            job = self._next_queued()
-            if job is None:
-                with self._cv:
-                    self._cv.wait(timeout=self.poll_interval)
-                continue
-            if self._claim(job):
-                self._run(job)
+            try:
+                job = self._next_queued()
+                if job is None:
+                    with self._cv:
+                        self._cv.wait(timeout=self.poll_interval)
+                    continue
+                if self._claim(job):
+                    self._run(job)
+            except Exception:  # noqa: BLE001 - worker loop must survive transient errors
+                time.sleep(self.poll_interval)
         # Reap running jobs on shutdown is deliberately not attempted: killing
         # the server must not kill a long-running experiment silently.
 
@@ -361,19 +438,29 @@ class TaskQueue:
         existing = env.get("PYTHONPATH", "")
         env["PYTHONPATH"] = str(_PACKAGE_SRC) + (os.pathsep + existing if existing else "")
         proc: subprocess.Popen[str] | None = None
+        popen_kwargs: dict[str, Any] = {}
+        if os.name != "nt":
+            popen_kwargs["start_new_session"] = True
         try:
             proc = subprocess.Popen(
                 job.argv,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 bufsize=1,
                 cwd=str(self.root.parent),
                 env=env,
+                **popen_kwargs,
             )
-            job.pid = proc.pid
-            job.updated_at = _now()
-            self._save(job)
+            current = self.get(job.id)
+            if current.state == "cancelled":
+                _kill_process_tree(proc.pid)
+                return
+            current.pid = proc.pid
+            current.updated_at = _now()
+            self._save(current)
             with log_path.open("w", encoding="utf-8") as handle:
                 assert proc.stdout is not None
                 for line in proc.stdout:
@@ -391,16 +478,24 @@ class TaskQueue:
             self._save(latest)
             self._append(latest.id, latest.state, f"job finished with exit code {code}")
         except Exception as exc:  # noqa: BLE001 - the queue must not die on one job
-            latest = self.get(job.id)
-            latest.state = "failed"
-            latest.error = f"{type(exc).__name__}: {exc}"
-            latest.updated_at = _now()
-            self._save(latest)
-            self._append(latest.id, "failed", latest.error)
+            try:
+                latest = self.get(job.id)
+                latest.pid = None
+                latest.state = "failed"
+                latest.error = f"{type(exc).__name__}: {exc}"
+                latest.updated_at = _now()
+                self._save(latest)
+                self._append(latest.id, "failed", latest.error)
+            except (KeyError, OSError, ValueError):
+                pass
         finally:
             if proc is not None:
                 if proc.stdout is not None:
                     proc.stdout.close()
                 if proc.poll() is None:
-                    proc.kill()
-                    proc.wait()
+                    _kill_process_tree(proc.pid)
+                    try:
+                        proc.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        proc.wait()

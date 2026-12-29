@@ -318,12 +318,14 @@ class PaperReproMCP:
         return self._queue
 
     # -- protocol ---------------------------------------------------------- #
-    def handle(self, message: dict[str, Any]) -> dict[str, Any] | None:
+    def handle(self, message: Any) -> dict[str, Any] | None:
+        if not isinstance(message, dict):
+            return _error(None, -32600, "invalid request: expected JSON object")
         method = message.get("method")
         request_id = message.get("id")
 
-        if method is None:
-            return None
+        if not isinstance(method, str) or not method:
+            return _error(request_id, -32600, "invalid request: missing method")
         # JSON-RPC notifications carry no id and must not be answered.
         if "id" not in message:
             return None
@@ -344,8 +346,17 @@ class PaperReproMCP:
             if method == "tools/list":
                 return _ok(request_id, {"tools": self._tools()})
             if method == "tools/call":
-                params = message.get("params") or {}
-                return _ok(request_id, self._call(params.get("name"), params.get("arguments") or {}))
+                params = message.get("params")
+                if params is None:
+                    params = {}
+                if not isinstance(params, dict):
+                    raise MCPError(-32602, "params must be an object")
+                arguments = params.get("arguments")
+                if arguments is None:
+                    arguments = {}
+                if not isinstance(arguments, dict):
+                    raise MCPError(-32602, "arguments must be an object")
+                return _ok(request_id, self._call(params.get("name"), arguments))
             raise MCPError(-32601, f"method not found: {method}")
         except MCPError as exc:
             return _error(request_id, exc.code, exc.message)
@@ -558,6 +569,8 @@ class PaperReproMCP:
         unknown = sorted(set(args) - allowed)
         if unknown:
             raise MCPError(-32602, f"unexpected start_run arguments: {', '.join(unknown)}")
+        if args.get("confirm") is False:
+            raise MCPError(-32602, "start_run rejected because confirm=false")
         recipe_value = args.get("recipe")
         paper_value = args.get("paper")
         repo_value = args.get("repo")
@@ -1002,10 +1015,21 @@ def list_adapter_evidence(directories: list[Path]) -> list[dict[str, Any]]:
                 continue
             if filename.endswith(".jsonl"):
                 lines = candidate.read_text(encoding="utf-8", errors="replace").splitlines()
-                payloads = [json.loads(line) for line in lines if line.strip()]
+                payloads = []
+                for line in lines:
+                    if not line.strip():
+                        continue
+                    try:
+                        payloads.append(json.loads(line))
+                    except ValueError:
+                        continue
             else:
                 payload = _load_json(candidate, str(candidate))
-                payloads = payload if isinstance(payload, list) else [_unwrap(payload, "adapters")]
+                if isinstance(payload, list):
+                    payloads = payload
+                else:
+                    unwrapped = _unwrap(payload, "adapters")
+                    payloads = unwrapped if isinstance(unwrapped, list) else [unwrapped]
             for item in payloads:
                 if isinstance(item, dict):
                     add(item.get("name") or item.get("id"), str(candidate), domain=item.get("domain", ""))
@@ -1054,21 +1078,40 @@ def _load_results(args: dict[str, Any]) -> dict[str, Any]:
     raise MCPError(-32602, f"no results.json or run.json in {run}")
 
 
+_MAX_RPC_LINE = 10 * 1024 * 1024
+
+
 def serve() -> int:
     """Run the stdio loop until stdin closes."""
     server = PaperReproMCP()
-    for line in sys.stdin:
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            message = json.loads(line)
-        except ValueError:
-            print(json.dumps(_error(None, -32700, "parse error")), flush=True)
-            continue
-        response = server.handle(message)
-        if response is not None:
-            print(json.dumps(response), flush=True)
+    try:
+        while True:
+            line = sys.stdin.readline(_MAX_RPC_LINE + 1)
+            if not line:
+                break
+            if len(line) > _MAX_RPC_LINE:
+                print(json.dumps(_error(None, -32600, "request too large")), flush=True)
+                # Drain remainder of oversized line
+                while line and not line.endswith("\n"):
+                    line = sys.stdin.readline(_MAX_RPC_LINE)
+                continue
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                message = json.loads(line)
+            except ValueError:
+                print(json.dumps(_error(None, -32700, "parse error")), flush=True)
+                continue
+            response = server.handle(message)
+            if response is not None:
+                print(json.dumps(response), flush=True)
+    finally:
+        if server._queue is not None:
+            try:
+                server._queue.stop(timeout=1.0)
+            except Exception:  # noqa: BLE001
+                pass
     return 0
 
 

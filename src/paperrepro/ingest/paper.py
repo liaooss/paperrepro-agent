@@ -69,6 +69,8 @@ def _read_group(src: str, i: int) -> tuple[str, int]:
 def _strip_tex_commands(text: str) -> str:
     """Reduce LaTeX markup to readable prose, best effort."""
     out = _TEX_COMMENT.sub("", text)
+    # Preserve escaped percent and ± markers before dropping generic commands.
+    out = out.replace(r"\%", "%").replace(r"\pm", "±")
     # Keep the argument of formatting commands, drop the command itself.
     for cmd in _TEX_FORMAT_CMDS:
         pattern = re.compile(r"\\" + cmd + r"\s*\{")
@@ -569,7 +571,8 @@ def _pdf_visual_rows(reader) -> list[list[str]]:
         except Exception:
             continue
         for y in sorted(buckets):
-            numbers = _DECIMAL.findall(" ".join(buckets[y]))
+            cleaned_line = re.sub(r"[±\u00b1]\s*-?\d+(?:\.\d+)?", "", " ".join(buckets[y]))
+            numbers = _DECIMAL.findall(cleaned_line)
             if numbers:
                 visual.append(numbers)
     return visual

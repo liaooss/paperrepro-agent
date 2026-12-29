@@ -8,7 +8,7 @@ A claim is one row of the ledger: a metric, a value, and the setting it was meas
 
 | Level | Name | Requires |
 |---|---|---|
-| **E1** | executable evidence | metric implementation + dataset (when the claim names one) + the literal value somewhere in the repo + a passing `--smoke` |
+| **E1** | executable evidence | metric implementation + dataset (when the claim names one) + a passing `--smoke` (literal value in the repo is recorded as bonus evidence, not required) |
 | **E2** | strong static evidence | metric implementation **and** (dataset reference **or** literal value) |
 | **E3** | weak static evidence | at least one of {metric, dataset, literal value}; the link is name-level only |
 | **X** | no correspondence | none of the three |
@@ -91,13 +91,13 @@ Confidence is a *reporting* device: it ranks how much evidence backs a verdict, 
 
 | Claim | Evidence found | Level |
 |---|---|---|
-| ImageNet top-1 = 72.3 | `utils/metrics.py` defines `top1_accuracy`; `utils/data.py` mentions ImageNet; 72.3 appears nowhere | **E2** |
+| ImageNet top-1 = 72.3 | `utils/metrics.py` defines `top1_accuracy`; `utils/data.py` mentions ImageNet; `--smoke` passed (literal 72.3 absent, noted as bonus gap) | **E1** |
 | Zero-shot ImageNet = 45.1 | ImageNet found, no zero-shot implementation | **E3** |
 | COCO mAP = 0.41 | no mAP code, no COCO reference, 0.41 absent | **X** |
 
-Counts: `n=3, E2=1, E3=1, X=1`. `X/n = 0.33` is not above 0.5, so not R0. The release has no missing checkpoint and no restricted data, so not R1. **R2**, with RC17 flagging the unmatched claim.
+Counts: `n=3, E1=1, E3=1, X=1`. `X/n = 0.33` is not above 0.5, so not R0. The release has no missing checkpoint and no restricted data, so not R1. **R2**, with RC17 flagging the unmatched claim.
 
-Confidence: `(0.78 + 0.45 + 0.08)/3 = 0.437`; `--smoke` passed so no penalty; `X` penalty `1 − 0.15/3 = 0.95`; result `0.415 → 0.41`. That matches the report.
+Confidence: `(0.95 + 0.45 + 0.08)/3 = 0.493`; `--smoke` passed so no penalty; `X` penalty `1 − 0.15/3 = 0.95`; result `0.469 → 0.47`.
 
 ## 6. Arguing with a verdict
 

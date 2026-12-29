@@ -93,6 +93,20 @@ def recommend(
                 ],
                 cost_note=cost,
             )
+        if viability is not None and getattr(viability, "score", 5.0) < 3.0:
+            blockers = list(getattr(viability, "blockers", []) or [])
+            return Recommendation(
+                verdict=USE_WITH_CONDITIONS,
+                headline=(
+                    "The reported number reproduces, but execution viability is low "
+                    f"({viability.score:.1f}/5)."
+                ),
+                conditions=(
+                    [f"note viability issue: {b}" for b in blockers[:2]]
+                    + ["plan for the operational cost and missing openness/assets before adopting"]
+                ),
+                cost_note=cost,
+            )
         return Recommendation(
             verdict=USE,
             headline="The reported number reproduces within tolerance and the configuration is consistent.",

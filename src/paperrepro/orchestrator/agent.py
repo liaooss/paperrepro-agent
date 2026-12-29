@@ -80,7 +80,7 @@ def _terminal_status(raw: Any) -> TaskStatus:
         return TaskStatus.PARTIAL
     if label == "BLOCKED":
         return TaskStatus.BLOCKED
-    if label in {"FAILED", "FAILURE", "ERROR", "NOT_REPRODUCED"}:
+    if label in {"FAILED", "FAILURE", "ERROR", "NOT_REPRODUCED", "INSUFFICIENT_EVIDENCE"}:
         return TaskStatus.FAILED
     return TaskStatus.COMPLETED
 
@@ -247,7 +247,15 @@ class Orchestrator:
         # to resume a COMPARING task without re-running the experiment.
         task.metadata["runner_status"] = status
         task.metadata["runner_type"] = type(result).__name__
-        self._context_overrides[task.id] = {"run": result, "runner_status": status}
+        overrides: dict[str, Any] = {"runner_status": status}
+        if hasattr(result, "run") and hasattr(result, "outcomes"):
+            overrides["assessment"] = result
+            overrides["run"] = result.run
+            overrides["claims"] = list(getattr(result, "claims", []) or [])
+            overrides["outcomes"] = list(getattr(result, "outcomes", []) or [])
+        else:
+            overrides["run"] = result
+        self._context_overrides[task.id] = overrides
         self._invoke_agent(task, "execution", self._context(task, "RUNNING"), "RUNNING")
         return self._transition(
             task,

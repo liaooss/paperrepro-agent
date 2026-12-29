@@ -204,7 +204,12 @@ def _segment(value: str) -> bool:
 
 def _task_root(root: Path) -> Path:
     tasks = root / "tasks"
-    return tasks if tasks.is_dir() else root
+    if tasks.is_dir():
+        return tasks
+    dot_tasks = root / ".paperrepro-tasks" / "tasks"
+    if dot_tasks.is_dir():
+        return dot_tasks
+    return root
 
 
 def _bar_chart(outcomes: list[dict[str, Any]]) -> str:
@@ -339,9 +344,13 @@ def _reports_page(root: Path) -> str:
     task_root = _task_root(root)
     for task in iter_tasks(task_root):
         task_dir = Path(task["task_dir"])
+        try:
+            rel_dir = task_dir.resolve().relative_to(root.resolve()).as_posix()
+        except ValueError:
+            continue
         for name in ("evaluation.md", "report.md", "run_report.md", "plan.md"):
             if (task_dir / name).is_file():
-                reports.append((f"tasks/{task['id']}", name))
+                reports.append((rel_dir, name))
     rows = "".join(
         f"<tr><td>{_esc(container)}</td><td>{_esc(name)}</td>"
         f"<td><a href='/file/{quote(container, safe='/')}/{quote(name, safe='')}'>open</a></td></tr>"
@@ -370,7 +379,7 @@ def _queue_page(queue: TaskQueue) -> str:
         "<form id='queue-form'>"
         "<label>Paper <input name='paper' required></label> "
         "<label>Repo <input name='repo' required></label> "
-        "<label>Recipe <input name='recipe' required></label> "
+        "<label>Recipe <input name='recipe' placeholder='optional (auto-plan)'></label> "
         "<label>Backend <input name='backend' value='local'></label> "
         "<label>Domain <input name='domain' value='auto'></label> "
         "<label>Limit (min) <input name='limit_minutes' type='number' min='1'></label> "
@@ -546,8 +555,45 @@ def make_server(root: Path, port: int = 0, host: str = "127.0.0.1") -> Threading
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(payload)))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "no-referrer")
             self.end_headers()
             self.wfile.write(payload)
+
+        def _is_loopback_host(self, value: str) -> bool:
+            host_only = (value or "").strip().lower()
+            if host_only.startswith("["):
+                host_only = host_only.split("]", 1)[0] + "]"
+            else:
+                host_only = host_only.split(":", 1)[0]
+            return host_only in {"127.0.0.1", "localhost", "[::1]", "::1"}
+
+        def _check_request_origin(self) -> bool:
+            """Defend against DNS rebinding and cross-origin CSRF POSTs."""
+            host_hdr = self.headers.get("Host")
+            origin = self.headers.get("Origin")
+            bad_reason = ""
+            if host_hdr and not self._is_loopback_host(host_hdr):
+                bad_reason = "forbidden Host header"
+            elif origin:
+                parsed_host = (urlparse(origin).hostname or "").lower()
+                if parsed_host not in {"127.0.0.1", "localhost", "::1"}:
+                    bad_reason = "forbidden cross-origin request"
+            if bad_reason:
+                # Drain small unread POST bodies so Windows clients receive 403 instead of RST.
+                try:
+                    length = int(self.headers.get("Content-Length") or 0)
+                except ValueError:
+                    length = 0
+                if 0 < length <= 65536:
+                    try:
+                        self.rfile.read(length)
+                    except OSError:
+                        pass
+                self._send(bad_reason, 403)
+                return False
+            return True
 
         def _send_json(self, payload: Any, status: int = 200) -> None:
             self._send(
@@ -596,12 +642,14 @@ def make_server(root: Path, port: int = 0, host: str = "127.0.0.1") -> Threading
             return payload
 
         def do_GET(self) -> None:  # noqa: N802 - http.server API
+            if not self._check_request_origin():
+                return
             path = unquote(urlparse(self.path).path)
 
             if path in {"/", "/index.html"}:
                 rows = index_rows(root)
                 items = "".join(
-                    f"<tr><td><a href='/run/{html.escape(r['name'], quote=True)}'>{html.escape(r['name'])}</a></td>"
+                    f"<tr><td><a href='/run/{quote(str(r['name']), safe='')}'>{html.escape(r['name'])}</a></td>"
                     f"<td>{html.escape(str(r['status']))}</td>"
                     f"<td><code>{html.escape(json.dumps(r['metrics']))}</code></td></tr>"
                     for r in rows
@@ -635,7 +683,7 @@ def make_server(root: Path, port: int = 0, host: str = "127.0.0.1") -> Threading
                         tail = int(tail_value)
                     except ValueError:
                         return self._send("invalid tail", 400)
-                    if tail < 0:
+                    if tail < 0 or tail > 10000:
                         return self._send("invalid tail", 400)
                     return self._send_json({"job_id": job_id, "logs": queue.logs(job_id, tail=tail)})
                 if "/" in remainder:
@@ -647,6 +695,8 @@ def make_server(root: Path, port: int = 0, host: str = "127.0.0.1") -> Threading
 
             if path.startswith("/api/run/"):
                 name = path[len("/api/run/") :].strip("/")
+                if not _segment(name):
+                    return self._send("not found", 404)
                 target = _under(root, name)
                 payload = target / "results.json" if target else None
                 if payload is None or not payload.is_file():
@@ -657,6 +707,8 @@ def make_server(root: Path, port: int = 0, host: str = "127.0.0.1") -> Threading
 
             if path.startswith("/run/"):
                 name = path[len("/run/") :].strip("/")
+                if not _segment(name):
+                    return self._send("not found", 404)
                 directory = _under(root, name)
                 if directory is None or not directory.is_dir():
                     return self._send("not found", 404)
@@ -668,6 +720,8 @@ def make_server(root: Path, port: int = 0, host: str = "127.0.0.1") -> Threading
 
             if path.startswith("/compare/"):
                 name = path[len("/compare/") :].strip("/")
+                if not _segment(name):
+                    return self._send("not found", 404)
                 directory = _under(root, name)
                 if directory is None or not directory.is_dir():
                     return self._send("not found", 404)
@@ -679,6 +733,8 @@ def make_server(root: Path, port: int = 0, host: str = "127.0.0.1") -> Threading
                 try:
                     data = json.loads(payload.read_text(encoding="utf-8"))
                 except ValueError:
+                    return self._send("not found", 404)
+                if not isinstance(data, dict):
                     return self._send("not found", 404)
                 return self._send(_compare_page(name, data))
 
@@ -711,8 +767,16 @@ def make_server(root: Path, port: int = 0, host: str = "127.0.0.1") -> Threading
 
             if path.startswith("/file/"):
                 relative = path[len("/file/") :].strip("/")
+                first_seg = relative.replace("\\", "/").split("/", 1)[0]
+                if first_seg in {".queue", ".paperrepro-venv", ".paperrepro-tmp"}:
+                    return self._send("not found", 404)
                 target = _under(root, relative)
                 if target is None or not target.is_file() or target.suffix.lower() not in _MARKDOWN_SUFFIXES:
+                    return self._send("not found", 404)
+                try:
+                    if target.stat().st_size > 5 * 1024 * 1024:
+                        return self._send("file too large", 413)
+                except OSError:
                     return self._send("not found", 404)
                 text = target.read_text(encoding="utf-8", errors="replace")
                 body = (
@@ -725,6 +789,8 @@ def make_server(root: Path, port: int = 0, host: str = "127.0.0.1") -> Threading
             return self._send("not found", 404)
 
         def do_POST(self) -> None:  # noqa: N802 - http.server API
+            if not self._check_request_origin():
+                return
             length_header = self.headers.get("Content-Length")
             if length_header is not None:
                 try:
@@ -757,7 +823,7 @@ def make_server(root: Path, port: int = 0, host: str = "127.0.0.1") -> Threading
                 if missing:
                     self._send("missing or invalid field(s): " + ", ".join(missing), 400)
                     return
-                if "recipe" in payload and (
+                if payload.get("recipe") is not None and (
                     not isinstance(payload["recipe"], str) or not payload["recipe"].strip()
                 ):
                     self._send("recipe must be a non-empty string when provided", 400)

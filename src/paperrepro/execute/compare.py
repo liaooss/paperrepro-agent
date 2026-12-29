@@ -42,13 +42,15 @@ class ClaimOutcome:
 
 
 def to_points(value: float, reference: float) -> float:
-    """Put ``value`` on the same scale as ``reference`` (fraction vs points)."""
+    """Put ``value`` on the same scale as ``reference`` (fraction vs points).
+
+    Only scales values when comparing across the 0..1 fraction and 0..100 point
+    representations (or normalising a pair of fractions to points).
+    """
     if abs(reference) <= 1.5 and abs(value) <= 1.5:
         return value * 100.0
     if abs(reference) > 1.5 and abs(value) <= 1.5:
         return value * 100.0
-    if abs(reference) <= 1.5 and abs(value) > 1.5:
-        return value
     return value
 
 
@@ -60,6 +62,14 @@ def _canon_metrics(metrics: dict[str, float]) -> dict[str, float]:
     return out
 
 
+_PERCENT_METRICS = frozenset({
+    "accuracy", "top5_accuracy", "zero_shot_accuracy", "f1", "auc", "auroc",
+    "auprc", "map", "precision", "recall", "iou", "miou", "dice", "em",
+    "pass@1", "success_rate", "affiliation_f1", "f1_t", "standard_f1",
+    "vus_pr", "vus_roc", "wer", "cer", "bleu", "rouge", "meteor",
+})
+
+
 def compare_claims(
     claims: list[Claim],
     metrics: dict[str, float],
@@ -67,12 +77,11 @@ def compare_claims(
     tolerance_rel: float = 0.01,
 ) -> list[ClaimOutcome]:
     measured_by_metric = _canon_metrics(metrics)
-    single_value = next(iter(metrics.values())) if len(metrics) == 1 else None
+    paper_claims = [c for c in claims if c.role == "paper"]
+    single_value = next(iter(metrics.values())) if len(metrics) == 1 and len(paper_claims) == 1 else None
 
     outcomes: list[ClaimOutcome] = []
-    for claim in claims:
-        if claim.role != "paper":
-            continue
+    for claim in paper_claims:
         measured = measured_by_metric.get(claim.metric)
         note = ""
         if measured is None and single_value is not None:
@@ -96,10 +105,14 @@ def compare_claims(
             )
             continue
 
-        paper_pts = to_points(paper_val, paper_val)
-        # Use the same reference-based normalisation in both directions: a
-        # paper that writes 0.913 and a script that prints 91.3 must agree.
-        measured_pts = to_points(measured, paper_val)
+        if claim.metric in _PERCENT_METRICS:
+            paper_pts = to_points(paper_val, paper_val)
+            # Use the same reference-based normalisation in both directions: a
+            # paper that writes 0.913 and a script that prints 91.3 must agree.
+            measured_pts = to_points(measured, paper_val)
+        else:
+            paper_pts = paper_val
+            measured_pts = measured
         delta = measured_pts - paper_pts
         abs_delta = abs(delta)
         rel = abs_delta / max(abs(paper_pts), 1e-9)

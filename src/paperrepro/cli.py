@@ -54,7 +54,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     bcp = sub.add_parser("benchmark", help="score committed verdicts against human labels")
     bcp.add_argument("--manifest", required=True, help="benchmark manifest JSON")
-    bcp.add_argument("--out", default="", help="write report.json/report.md into this directory")
+    bcp.add_argument("--out", default="", help="write benchmark.json/benchmark.md into this directory")
 
     adp = sub.add_parser("adapters", help="list available domain adapters")
     adp.add_argument("--json", action="store_true", help="print adapter names as JSON")
@@ -109,6 +109,7 @@ def build_parser() -> argparse.ArgumentParser:
     bp.add_argument("--out-root", default="runs/batch", help="directory for per-task outputs")
     bp.add_argument("--backend", default="local", choices=["local", "conda", "docker"])
     bp.add_argument("--limit-minutes", type=int, default=None, help="hard wall-clock cap per task")
+    bp.add_argument("--yes", action="store_true", help="confirm inferred plans for batch items in manual mode")
     bp.add_argument("--orchestrated", action="store_true", help="drive each task through the state machine")
 
     rp = sub.add_parser("run", help="execute a recipe and compare measured numbers with the paper")
@@ -223,8 +224,10 @@ def cmd_run(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 1
-    # --manual restores the reviewed-plan gate; otherwise planning is automatic.
-    if args.manual and not args.recipe and not args.auto:
+    # --manual (or PAPERREPRO_AUTONOMY=0) restores the reviewed-plan gate;
+    # otherwise planning is automatic.
+    manual_mode = args.manual or not settings.autonomy_enabled
+    if manual_mode and not args.recipe and not args.auto:
         print("error: --manual requires --recipe FILE, or --auto with --yes", file=sys.stderr)
         return 1
 
@@ -259,11 +262,11 @@ def cmd_run(args: argparse.Namespace) -> int:
                 confirmed=args.yes,
                 repair=not args.no_repair,
                 domain=args.domain,
-                autonomous=not args.manual,
+                autonomous=not manual_mode,
                 settings=settings,
                 data_root=data_root,
                 reuse_host_env=reuse,
-                max_repairs=settings.autonomy_max_repairs if not args.manual else MAX_ATTEMPTS,
+                max_repairs=settings.autonomy_max_repairs if not manual_mode else MAX_ATTEMPTS,
                 **kwargs,
             )
 
@@ -511,7 +514,6 @@ def cmd_batch(args: argparse.Namespace) -> int:
                 task = store.create(
                     item["paper"], item["repo"], str(out), {"name": name}
                 )
-                orchestrator = Orchestrator(store)
 
                 def runner(_task, _attempt, entry=item, target=out):
                     return run_case(
@@ -525,6 +527,7 @@ def cmd_batch(args: argparse.Namespace) -> int:
                         confirmed=bool(args.yes or entry.get("yes", False)),
                     )
 
+                orchestrator = Orchestrator(store, runner=runner)
                 final = orchestrator.run(task.id)
                 results.append(
                     {

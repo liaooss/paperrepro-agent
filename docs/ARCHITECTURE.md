@@ -163,7 +163,7 @@ Three surfaces read the same run directory; none of them owns business logic.
 |---|---|---|
 | CLI | argv | starts CLI runs and orchestrated tasks |
 | MCP | JSON-RPC 2.0 over stdio | read-only by default; `start_run` needs opt-in, confirmation and an existing recipe |
-| Web | HTTP on 127.0.0.1 | read-only, path-checked, no writes |
+| Web | HTTP on 127.0.0.1 | loopback `Host`/`Origin` validated, security headers set, `.queue` blocked from `/file/`; fixed-argv queue submission only |
 
 The asymmetry is deliberate. An agent that can *start* an arbitrary run can also
 start a container build at 3am; an agent that can *read* the evidence is useful
