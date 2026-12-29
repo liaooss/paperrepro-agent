@@ -161,6 +161,14 @@
       "expected": "REPRODUCED",
       "expected_reference": "CAUTIOUS",
       "note": "From-scratch batch gradient descent on UCI Wine reproduces the paper's headline exactly: measured 0.9259 vs 0.9259 (arXiv:2510.14449 Results, 92.59% mean / 97.22/94.44/86.11 per class). Caution because the optimiser is re-implemented from prose on one split with seed 15, so exact agreement is not independent corroboration."
+    },
+    {
+      "name": "pima-dcc-rf-not-reproduced",
+      "domain": "clinical",
+      "result": "../../examples/cases/pima-dcc-rf-not-reproduced/result/results.json",
+      "expected": "NOT_REPRODUCED",
+      "expected_reference": "CAUTIOUS",
+      "note": "Real NOT_REPRODUCED case: arXiv:2505.22997v3 Table 3 reports default Random Forest Accuracy 0.892 (ROC-AUC 0.933, PR-AUC 0.880) on Pima Indians Diabetes with per-class median/winsor preprocessing. Under clean leakage-free fit-subset preprocessing (seed 42), measured Accuracy is 0.7792 (delta -11.28 points; ROC-AUC 0.8303, PR-AUC 0.7054; 30-seed mean 0.7323 +/- 0.0258). Diagnostic per-class imputation on test lifts all baselines into the paper's range (RF 0.8727), indicating plausible label leakage via missing zeros."
     }
   ]
 }

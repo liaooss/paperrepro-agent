@@ -1,0 +1,8 @@
+$ "E:\Projects\new-project\examples\cases\pima-dcc-rf-not-reproduced\result\attempt-1\.paperrepro-venv\Scripts\python.exe" .paperrepro-harness/eval_pima_dcc.py --data pima.csv --seed 42
+exit=0 duration=2.7s timed_out=False
+
+mode: clean-leakage-free seed=42 n_fit=456 n_cal=81 n_test=231
+roc_auc: 0.8303
+pr_auc: 0.7054
+accuracy: 0.7792
+

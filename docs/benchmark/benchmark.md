@@ -1,6 +1,6 @@
 # Reproduction benchmark
 
-Cases: **20**  
+Cases: **21**  
 Verdict accuracy: **100%**  
 Reference recommendation agreement: **100%**
 
@@ -28,6 +28,7 @@ Reference recommendation agreement: **100%**
 | uc-iris-mlp | scientific_ml | REPRODUCED | REPRODUCED | yes | 0.956 | 95.56 | -0.04 |
 | uc-wdbc-mlp | scientific_ml | REPRODUCED | REPRODUCED | yes | 0.9472 | 96.49 | 1.77 |
 | uc-wine-gd | scientific_ml | REPRODUCED | REPRODUCED | yes | 0.9259 | 92.59 | 0.0 |
+| pima-dcc-rf-not-reproduced | clinical | NOT_REPRODUCED | NOT_REPRODUCED | yes | 0.892 | 77.92 | -11.28 |
 
 ## Per-class precision / recall
 
@@ -35,7 +36,7 @@ Reference recommendation agreement: **100%**
 |---|---:|---:|
 | BLOCKED | 1.00 | 1.00 |
 | INSUFFICIENT_EVIDENCE | 1.00 | 1.00 |
-| NOT_REPRODUCED | 0.00 | 0.00 |
+| NOT_REPRODUCED | 1.00 | 1.00 |
 | PARTIALLY_REPRODUCED | 0.00 | 0.00 |
 | REPRODUCED | 1.00 | 1.00 |
 
@@ -45,7 +46,7 @@ Reference recommendation agreement: **100%**
 |---|---:|---:|---:|---:|---:|
 | BLOCKED | 1 | 0 | 0 | 0 | 0 |
 | INSUFFICIENT_EVIDENCE | 0 | 1 | 0 | 0 | 0 |
-| NOT_REPRODUCED | 0 | 0 | 0 | 0 | 0 |
+| NOT_REPRODUCED | 0 | 0 | 1 | 0 | 0 |
 | PARTIALLY_REPRODUCED | 0 | 0 | 0 | 0 | 0 |
 | REPRODUCED | 0 | 0 | 0 | 0 | 18 |
 

@@ -1,0 +1,4 @@
+$ "E:\Projects\new-project\.venv315\Scripts\python.exe" -m venv --without-pip "E:\Projects\new-project\examples\cases\pima-dcc-rf-not-reproduced\result\attempt-1\.paperrepro-venv"
+exit=0 duration=0.2s timed_out=False
+
+

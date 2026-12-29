@@ -1,0 +1,4 @@
+plan: pima-dcc-rf-not-reproduced (source: curated)
+  eval      : {python} {harness}/eval_pima_dcc.py --data pima.csv --seed 42
+  notes     : L3 clean leakage-free evaluation of the paper's default Random Forest baseline on Pima Indians Diabetes (arXiv:2505.22997v3 Section 6.3). The paper reports Accuracy 0.892 (ROC-AUC 0.933, PR-AUC 0.880) with 'per-class medians and per-class winsor bounds at q=0.005' and no hyperparameter tuning. Under clean, leakage-free fit-subset median imputation, default RandomForestClassifier(100) + Platt calibration falls far short across 30 seeds (mean 0.7323 +/- 0.0258, max 0.7879), giving an honest NOT_REPRODUCED verdict.
+  env      : reuse host site-packages (--reuse-host-env)

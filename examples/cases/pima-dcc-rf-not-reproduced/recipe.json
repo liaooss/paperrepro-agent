@@ -1,0 +1,23 @@
+{
+  "name": "pima-dcc-rf-not-reproduced",
+  "source": "curated",
+  "python": "3.15",
+  "install": [],
+  "data": [],
+  "eval_cmd": "{python} {harness}/eval_pima_dcc.py --data pima.csv --seed 42",
+  "metric": "accuracy",
+  "metric_regex": "accuracy:\\s*(?P<value>\\d+\\.\\d+)",
+  "tolerance_abs": 2.0,
+  "tolerance_rel": 0.01,
+  "timeout_minutes": 5,
+  "budget_gb": 1.0,
+  "harness_dir": ".",
+  "target": {
+    "metric": "accuracy",
+    "raw_metric": "Pima Indians Diabetes, Random Forest (default 100 trees, Platt-calibrated): test accuracy (fraction)",
+    "dataset": "Pima Indians Diabetes (768 rows, 8 features, binary Outcome)",
+    "value": "0.892",
+    "source": "arXiv:2505.22997v3, Section 6.3, Table 3 ('Random Forest (calibrated)': Accuracy 0.892, ROC-AUC 0.933, PR-AUC 0.880)"
+  },
+  "notes": "L3 clean leakage-free evaluation of the paper's default Random Forest baseline on Pima Indians Diabetes (arXiv:2505.22997v3 Section 6.3). The paper reports Accuracy 0.892 (ROC-AUC 0.933, PR-AUC 0.880) with 'per-class medians and per-class winsor bounds at q=0.005' and no hyperparameter tuning. Under clean, leakage-free fit-subset median imputation, default RandomForestClassifier(100) + Platt calibration falls far short across 30 seeds (mean 0.7323 +/- 0.0258, max 0.7879), giving an honest NOT_REPRODUCED verdict."
+}
